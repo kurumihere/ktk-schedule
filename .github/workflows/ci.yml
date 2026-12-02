@@ -1,4 +1,4 @@
-name: Continuous Integration
+name: ci
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Deploy target
+        description: deploy target
         required: true
         default: prod
         type: choice
@@ -18,43 +18,43 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Check
+  test:
+    name: test
     runs-on: ubuntu-latest
     # Match the production VPS OS (Debian 13) and glibc.
     container: debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
     timeout-minutes: 30
     concurrency:
-      group: check-${{ github.ref }}
+      group: test-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - name: Install build tools
+      - name: install build tools
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends build-essential cmake curl git ca-certificates
 
-      - name: Checkout
+      - name: checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Setup Rust
+      - name: setup rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
 
-      - name: Rust Cache
+      - name: rust cache
         uses: Swatinem/rust-cache@v2
 
-      - name: Check
+      - name: check
         run: cargo check --locked --all-targets
 
   deploy:
-    name: Build and Deploy
-    needs: check
+    name: deploy
+    needs: test
     if: github.ref == 'refs/heads/master'
     environment: production
-    runs-on: [self-hosted, bomj-srv]
+    runs-on: self-hosted
     # Match the production VPS OS (Debian 13) and glibc.
     container: debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
     timeout-minutes: 30
@@ -62,28 +62,28 @@ jobs:
       group: deploy-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - name: Install build tools
+      - name: install build tools
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends build-essential cmake curl git ca-certificates openssh-client zstd
 
-      - name: Checkout
+      - name: checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Setup Rust
+      - name: setup rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
 
-      - name: Rust Cache
+      - name: rust cache
         uses: Swatinem/rust-cache@v2
 
-      - name: Build release
+      - name: build release
         run: cargo build --locked --release
 
-      - name: Deploy
+      - name: deploy
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           VPS_HOST: ${{ secrets.VPS_HOST }}

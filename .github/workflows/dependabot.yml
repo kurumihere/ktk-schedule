@@ -17,7 +17,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # GitHub merges once the required `check` job passes (master ruleset);
+      # GitHub merges once the required `test` job passes (master ruleset);
       # a failure leaves the pull request open.
       - name: Enable auto-merge
         run: gh pr merge --auto --rebase "$PR_URL"

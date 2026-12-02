@@ -1,7 +1,7 @@
 version: 2
 # Updates land on master by themselves: .github/workflows/dependabot.yml enables auto-merge
 # (rebase, so the commit stays authored by Dependabot) and the master ruleset requires the
-# `check` job to pass. A failing update stays open as a pull request.
+# `test` job to pass. A failing update stays open as a pull request.
 updates:
   - package-ecosystem: github-actions
     directory: /
