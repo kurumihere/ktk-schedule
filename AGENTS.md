@@ -24,7 +24,7 @@ supported and covered by tests.
 - `migrations/0001..0005_*.sql` - schema history, applied by `sqlx::migrate!()` in `Storage::open`. 0005 is the current shape.
 - `tests/support/mod.rs` - `College` (legacy wiremock site), `Digital` (digital platform mock answering in seroval), `telegram_server()`, `app()`, `digital_app()`, `vk_app()`.
 - `tests/*.rs` - integration tests; `tests/har.rs` replays a private HAR (ignored by default).
-- `deploy/` - systemd units, `ktk-schedule-deploy`, `ktk-schedule-backup`, `install.sh`, `ctl.sh`, `update.sh` (section 11).
+- `deploy/` - systemd units and daily backup timer (section 11).
 - `.github/` - `ci.yml`, `security.yml`, `dependabot.yml` (auto-merge), `actions/setup-rust` (checks only; deploys come from the workstation).
 - `.env.example` - local config template; `.env` is gitignored.
 
@@ -211,7 +211,7 @@ KTK_HAR_PATH=/path/to/capture.har cargo test --locked --test har -- --ignored
 ```
 Capture with DevTools -> Network, "Preserve log" and "Disable cache" on, so the main JS bundles are included (discovery is only verified when they are).
 
-**CI/CD.** `ci.yml` (on `debian:13-slim`, the server's OS) and `security.yml` (RustSec, also weekly) check every push and PR on GitHub-hosted runners. Deploys run from the workstation: `deploy/update.sh [test|prod] [--quick]` runs the local checks (`--quick` skips them, never for prod), builds `--release`, refuses a binary whose newest `GLIBC_*` symbol is newer than the server's glibc (Arch is ahead of Debian 13), and pipes it zstd-compressed over `ssh vps` into `/usr/local/sbin/ktk-schedule-deploy <test|prod>` (about 30 s for a warm build). prod only deploys a clean tree. No self-hosted runner exists any more.
+**CI/CD.** `ci.yml` (`ubuntu-latest`, `debian:13-slim`) and `security.yml` (RustSec, weekly) check every push and PR. `deploy.yml` runs on the `self-hosted` runner (`bomj-srv`) inside `debian:13-slim` on pushes to `master` (or `workflow_dispatch`), builds `--release`, and deploys the compressed binary over SSH to `/opt/ktk-schedule/<prod|test>/ktk-schedule` with `systemctl restart ktk-schedule@<prod|test>.service`.
 
 **Dependabot.** Weekly cargo (minor/patch grouped, majors one by one), GitHub Actions and `rust-toolchain` updates (`.github/dependabot.yml`). `workflows/dependabot.yml` enables auto-merge (rebase, the commit stays Dependabot's) on its own pull requests; the master ruleset `required checks` requires `check` and `audit` (repository admins bypass, so direct pushes work). Green updates land on master by themselves - `git pull` before work and deploy; red ones stay open as pull requests. The merge itself does not trigger CI again (`GITHUB_TOKEN` pushes never do).
 
@@ -222,12 +222,9 @@ Capture with DevTools -> Network, "Preserve log" and "Disable cache" on, so the 
 | `/etc/systemd/system/ktk-schedule@.service` | instances `prod`, `test`: Type=notify, watchdog, sandbox, `MemoryMax=256M` |
 | `/etc/ktk-schedule/<instance>/bot.env` | settings (0600 root) |
 | `/etc/ktk-schedule/<instance>/{bot_token,credentials_secret,vk_group_token}.cred` | `systemd-creds` sealed secrets |
-| `/opt/ktk-schedule/<instance>/ktk-schedule[.prev]` | binary and the previous one |
+| `/opt/ktk-schedule/<instance>/ktk-schedule` | deployed binary |
 | `/var/lib/ktk-schedule/<instance>/bot.sqlite3` | data (owner `ktk-schedule`) |
-| `/var/backups/ktk-schedule/<instance>/` | 10 pre-deploy + 14 daily backups (`ktk-schedule-backup@<instance>.timer`) |
-| `/usr/local/sbin/ktk-schedule-{deploy,backup}` | tooling, run as root over SSH; `deploy/ctl.sh install` updates them and the units |
-
-`ktk-schedule-deploy` rehearses the migration on a copy of the live database, backs it up, swaps the binary, waits for READY and 15 s of stability, and restores the previous binary and database on any failure. `deploy/install.sh` (root, idempotent) provisions all of the above. `deploy/ctl.sh status|install|logs|follow|start|stop|restart|backup [prod|test]` manages it from a workstation.
+| `/var/backups/ktk-schedule/<instance>/` | 14 daily backups (`ktk-schedule-backup@<instance>.timer`) |
 
 Rotate a secret on the host: `printf %s "$NEW" | systemd-creds encrypt --name=bot_token - /etc/ktk-schedule/prod/bot_token.cred && systemctl restart ktk-schedule@prod`. Changing `credentials_secret` makes every saved session unreadable (users must `/login` again).
 
