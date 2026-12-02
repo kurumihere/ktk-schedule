@@ -1,4 +1,0 @@
-# cargo audit settings (read by security.yml and local `cargo audit`).
-
-[advisories]
-ignore = []

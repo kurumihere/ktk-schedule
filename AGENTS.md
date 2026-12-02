@@ -25,7 +25,7 @@ supported and covered by tests.
 - `tests/support/mod.rs` - `College` (legacy wiremock site), `Digital` (digital platform mock answering in seroval), `telegram_server()`, `app()`, `digital_app()`, `vk_app()`.
 - `tests/*.rs` - integration tests; `tests/har.rs` replays a private HAR (ignored by default).
 - `deploy/` - systemd units and daily backup timer (section 11).
-- `.github/` - `ci.yml`, `security.yml`, `dependabot.yml` (auto-merge), `actions/setup-rust` (checks only; deploys come from the workstation).
+- `.github/` - `ci.yml` (`check` + `deploy`), `dependabot.yml` (auto-merge).
 - `.env.example` - local config template; `.env` is gitignored.
 
 Generated, never committed, never a source of truth: `target/`, `data/`, `*.sqlite3*`, `*.har`.
@@ -196,6 +196,7 @@ New variable -> `config.rs` (`from_values` + `load` if secret) + `.env.example` 
 14. `storage.prune` and `mark_notified` compare `%Y-%m-%d` strings; change the format everywhere at once.
 15. Root must not open the live SQLite file in WAL mode: it would leave root-owned `-wal/-shm` files. Deploy and backup scripts run `sqlite3` as `ktk-schedule`.
 16. wiremock `MockGuard` drops did not unmount scoped mocks reliably here: prefer `.up_to_n_times(n)`.
+17. **Имя required check.** Мастер-рулсет требует job `check`; переименование job в `ci.yml` оставит PR в вечном ожидании — сначала обнови ruleset.
 
 ## 11. Workflows
 
@@ -211,9 +212,9 @@ KTK_HAR_PATH=/path/to/capture.har cargo test --locked --test har -- --ignored
 ```
 Capture with DevTools -> Network, "Preserve log" and "Disable cache" on, so the main JS bundles are included (discovery is only verified when they are).
 
-**CI/CD.** `ci.yml` (`ubuntu-latest`, `debian:13-slim`) and `security.yml` (RustSec, weekly) check every push and PR. `deploy.yml` runs on the `self-hosted` runner (`bomj-srv`) inside `debian:13-slim` on pushes to `master` (or `workflow_dispatch`), builds `--release`, and deploys the compressed binary over SSH to `/opt/ktk-schedule/<prod|test>/ktk-schedule` with `systemctl restart ktk-schedule@<prod|test>.service`.
+**CI/CD.** `.github/workflows/ci.yml` — единственный пайплайн. Job `check` (GitHub-hosted `ubuntu-latest` в `debian:13-slim`) идёт на каждый push и PR и только компилирует: `cargo check --locked --all-targets`. Job `deploy` (`needs: check`, `self-hosted`/`bomj-srv`, тот же контейнер, `environment: production`) запускается только на `master` или ручным dispatch с `master` после ручного аппрува: `cargo build --locked --release`, zstd-стрим по SSH в `/opt/ktk-schedule/<prod|test>/ktk-schedule`, `systemctl restart ktk-schedule@<prod|test>.service`. `cargo fmt`, `clippy` и `test` — только локально (pre-commit).
 
-**Dependabot.** Weekly cargo (minor/patch grouped, majors one by one), GitHub Actions and `rust-toolchain` updates (`.github/dependabot.yml`). `workflows/dependabot.yml` enables auto-merge (rebase, the commit stays Dependabot's) on its own pull requests; the master ruleset `required checks` requires `check` and `audit` (repository admins bypass, so direct pushes work). Green updates land on master by themselves - `git pull` before work and deploy; red ones stay open as pull requests. The merge itself does not trigger CI again (`GITHUB_TOKEN` pushes never do).
+**Dependabot.** Weekly cargo (minor/patch grouped, majors one by one), GitHub Actions and `rust-toolchain` updates (`.github/dependabot.yml`). `workflows/dependabot.yml` enables auto-merge (rebase, the commit stays Dependabot's) on its own pull requests; the master ruleset `required checks` requires `check` (repository admins bypass, so direct pushes work). Green updates land on master by themselves - `git pull` before work and deploy; red ones stay open as pull requests. The merge itself does not trigger CI again (`GITHUB_TOKEN` pushes never do).
 
 **Host** (Debian 13, systemd 257, SSH alias `vps`):
 
@@ -228,7 +229,7 @@ Capture with DevTools -> Network, "Preserve log" and "Disable cache" on, so the 
 
 Rotate a secret on the host: `printf %s "$NEW" | systemd-creds encrypt --name=bot_token - /etc/ktk-schedule/prod/bot_token.cred && systemctl restart ktk-schedule@prod`. Changing `credentials_secret` makes every saved session unreadable (users must `/login` again).
 
-Agent permissions: read-only commands and the local checks above are always fine. Committing, pushing, deploying, `ssh` changes on the host and dependency changes need the user's go-ahead (dependencies also need a `cargo audit` reason). Never change `rust-toolchain.toml` on your own (Dependabot may).
+Agent permissions: read-only commands and the local checks above are always fine. Committing, pushing, deploying, `ssh` changes on the host and dependency changes need the user's go-ahead. Never change `rust-toolchain.toml` on your own (Dependabot may).
 
 ## 12. Self-maintenance
 
