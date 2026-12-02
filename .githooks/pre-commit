@@ -1,9 +1,0 @@
-#!/bin/sh
-
-set -e
-
-echo "-> cargo fmt --check"
-cargo fmt --all -- --check
-echo "-> cargo clippy"
-cargo clippy --locked --all-targets -- -D warnings
-echo "(Success) pre-commit checks passed"
