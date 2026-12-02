@@ -71,11 +71,11 @@ jobs:
 
           bin="target/release/ktk-schedule"
           need=$(objdump -T "$bin" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/^GLIBC_//' | sort -uV | tail -n 1)
-          have=$(ssh -i ~/.ssh/deploy_key "root@$VPS_HOST" getconf GNU_LIBC_VERSION | awk '{print $2}')
+          have=$(ssh -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -i ~/.ssh/deploy_key "root@$VPS_HOST" getconf GNU_LIBC_VERSION | awk '{print $2}')
           [ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | tail -n 1)" = "$have" ] || {
             echo "error: binary needs glibc $need, VPS has $have" >&2
             exit 1
           }
 
           zstd -q -c -T0 "$bin" | \
-            ssh -i ~/.ssh/deploy_key "root@$VPS_HOST" "zstd -q -d -c | /usr/local/sbin/ktk-schedule-deploy $DEPLOY_TARGET"
+            ssh -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -i ~/.ssh/deploy_key "root@$VPS_HOST" "zstd -q -d -c | /usr/local/sbin/ktk-schedule-deploy $DEPLOY_TARGET"
