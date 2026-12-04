@@ -275,14 +275,15 @@ pub fn parse_schedule(value: &Value) -> Result<Vec<ScheduleDay>> {
 /// Parse one `Date`-shaped day, skipping malformed lessons instead of
 /// failing the whole week when the site changes a field.
 fn lenient_day(raw: &Value) -> Option<ScheduleDay> {
-    let mut shell = raw.clone();
-    if let Some(map) = shell.as_object_mut() {
-        map.insert("Subjects".into(), Value::Array(Vec::new()));
-    }
-    let mut day: ScheduleDay = serde_json::from_value(shell).ok()?;
-    if day.date.is_empty() {
+    let date = raw.get("Date").and_then(Value::as_str).unwrap_or_default();
+    if date.is_empty() {
         return None;
     }
+    let mut day = ScheduleDay {
+        call_preset: raw.get("CallPreset").and_then(Value::as_i64).unwrap_or(0),
+        date: date.into(),
+        subjects: Vec::new(),
+    };
     if let Some(subjects) = raw.get("Subjects").and_then(Value::as_array) {
         for subject in subjects {
             match serde_json::from_value::<Subject>(subject.clone()) {

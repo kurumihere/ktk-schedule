@@ -142,13 +142,16 @@ pub fn file_failed(name: &str) -> String {
     format!("Не удалось получить файл \"{name}\".")
 }
 
-pub fn no_pairs(date: NaiveDate) -> String {
-    let note = if date.weekday() == chrono::Weekday::Sun {
+fn no_pairs_note(date: Option<NaiveDate>) -> &'static str {
+    if date.is_some_and(|d| d.weekday() == chrono::Weekday::Sun) {
         "Пар нет, выходной."
     } else {
         "Пар нет."
-    };
-    format!("📅 {}\n\n{note}", date.format("%d.%m.%Y"))
+    }
+}
+
+pub fn no_pairs(date: NaiveDate) -> String {
+    format!("📅 {}\n\n{}", date.format("%d.%m.%Y"), no_pairs_note(Some(date)))
 }
 
 pub fn group_header(group: i64) -> String {
@@ -160,14 +163,7 @@ pub fn vk_menu(view: &View, group: i64, teacher: bool) -> String {
     if teacher {
         return week_label(view.week());
     }
-    let subgroup = if view.show_all {
-        "обе подгруппы"
-    } else if view.subgroup == "left" {
-        "1 подгруппа"
-    } else {
-        "2 подгруппа"
-    };
-    format!("Группа {group}, {subgroup}\n{}", week_label(view.week()))
+    format!("{}\n{}", inline_title(group, view), week_label(view.week()))
 }
 
 const MONTHS: [&str; 12] = [
@@ -355,12 +351,7 @@ pub fn schedule(
         .unwrap_or(0)
         .clamp(0, 100);
     if last == 0 {
-        let note = if date.is_some_and(|d| d.weekday() == chrono::Weekday::Sun) {
-            "Пар нет, выходной."
-        } else {
-            "Пар нет."
-        };
-        out.push_str(note);
+        out.push_str(no_pairs_note(date));
         return out;
     }
     let mut buildings = HashSet::new();
@@ -380,27 +371,28 @@ pub fn schedule(
         .unwrap_or_default();
     for pair in 1..=last {
         let items: Vec<_> = subjects.iter().filter(|s| s.pair == pair).collect();
-        if items.is_empty() {
+        let slot = times.get(&pair);
+        let write_pair_header = |out: &mut String| {
             write!(out, "{pair} пара").unwrap();
-            if let Some((start, end)) = times.get(&pair) {
+            if let Some((start, end)) = slot {
                 write!(out, " [{} мин]", end - start).unwrap();
             }
+        };
+        if items.is_empty() {
+            write_pair_header(&mut out);
             out.push_str(" - пусто\n");
-            write_time(&mut out, times.get(&pair), false, now);
+            write_time(&mut out, slot, false, now);
             out.push('\n');
         }
         for s in items {
-            write!(out, "{pair} пара").unwrap();
-            if let Some((start, end)) = times.get(&pair) {
-                write!(out, " [{} мин]", end - start).unwrap();
-            }
+            write_pair_header(&mut out);
             if view.show_all
                 && let Some(sub) = personal_subgroup(&s.subgroup)
             {
                 write!(out, " [{}]", if sub == "left" { 1 } else { 2 }).unwrap();
             }
             writeln!(out, " - {}", s.discipline).unwrap();
-            write_time(&mut out, times.get(&pair), today, now);
+            write_time(&mut out, slot, today, now);
             if let Some(t) = refs
                 .types
                 .get(&s.extra_data.lecture_type)
@@ -425,8 +417,7 @@ pub fn schedule(
                 if !s.teacher.is_empty() {
                     writeln!(out, "👤 {}", s.teacher).unwrap();
                 }
-            }
-            if teacher && !s.group.is_empty() {
+            } else if !s.group.is_empty() {
                 writeln!(out, "👥 Группа: {}", s.group).unwrap();
             }
             if s.lecture_hall > 0 || refs.halls.contains_key(&s.lecture_hall) {
