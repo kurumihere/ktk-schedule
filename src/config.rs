@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 /// Secrets may come from systemd credentials (`LoadCredentialEncrypted=`, file name in
 /// lower case) instead of the environment; a credential wins over a variable.
-const SECRETS: [&str; 3] = ["BOT_TOKEN", "CREDENTIALS_SECRET", "VK_GROUP_TOKEN"];
+const SECRETS: [&str; 2] = ["BOT_TOKEN", "CREDENTIALS_SECRET"];
 
 pub struct Config {
     pub token: String,
@@ -17,14 +17,8 @@ pub struct Config {
     pub default_group: i64,
     pub default_subgroup: String,
     pub owner_id: i64,
-    pub owner_vk_id: i64,
     pub notify_time: NaiveTime,
     pub timezone: Tz,
-    /// Set together with `vk_group_id`; VK is off without it.
-    pub vk_group_token: Option<String>,
-    pub vk_group_id: Option<i64>,
-    /// HTTPS method base ending in `/`; the community token is sent there.
-    pub vk_api_url: Url,
 }
 
 impl Config {
@@ -44,11 +38,6 @@ impl Config {
             get(key)
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| fallback.into())
-        };
-        let optional = |key: &str| {
-            get(key)
-                .map(|v| v.trim().to_owned())
-                .filter(|v| !v.is_empty())
         };
         let token = value("BOT_TOKEN", "").trim().to_owned();
         let (id, token_secret) = token
@@ -84,31 +73,6 @@ impl Config {
             .parse()
             .context("invalid OWNER_TELEGRAM_ID")?;
         ensure!(owner_id >= 0, "OWNER_TELEGRAM_ID cannot be negative");
-        let owner_vk_id = value("OWNER_VK_ID", "0")
-            .parse()
-            .context("invalid OWNER_VK_ID")?;
-        ensure!(owner_vk_id >= 0, "OWNER_VK_ID cannot be negative");
-        let vk_group_token = optional("VK_GROUP_TOKEN");
-        let vk_group_id = optional("VK_GROUP_ID")
-            .map(|id| id.parse::<i64>().context("invalid VK_GROUP_ID"))
-            .transpose()?;
-        ensure!(
-            vk_group_id.is_none_or(|id| id > 0),
-            "VK_GROUP_ID must be a positive community ID"
-        );
-        ensure!(
-            vk_group_token.is_none() || vk_group_id.is_some(),
-            "VK_GROUP_ID is required when VK_GROUP_TOKEN is set"
-        );
-        let mut vk_api_url = https_url(
-            "VK_API_URL",
-            &value("VK_API_URL", "https://api.vk.com/method/"),
-        )?;
-        // Methods are joined onto this URL: without the slash the last segment would be lost.
-        if !vk_api_url.path().ends_with('/') {
-            let path = format!("{}/", vk_api_url.path());
-            vk_api_url.set_path(&path);
-        }
         Ok(Self {
             token,
             secret,
@@ -116,7 +80,6 @@ impl Config {
             default_group,
             default_subgroup,
             owner_id,
-            owner_vk_id,
             database_path: value("DATABASE_PATH", "data/bot.sqlite3"),
             device: value("KTK_DEVICE_NAME", "ktk-schedule"),
             notify_time: NaiveTime::parse_from_str(&value("NOTIFY_TIME", "07:30"), "%H:%M")
@@ -124,9 +87,6 @@ impl Config {
             timezone: value("TIMEZONE", "Asia/Yekaterinburg")
                 .parse()
                 .map_err(|_| anyhow::anyhow!("invalid TIMEZONE"))?,
-            vk_group_token,
-            vk_group_id,
-            vk_api_url,
         })
     }
 }

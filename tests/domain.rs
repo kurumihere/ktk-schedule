@@ -783,14 +783,6 @@ fn invalid_configuration_fails_before_network_requests() {
         ("KTK_BASE_URL", "http://127.0.0.1/"),
         ("KTK_BASE_URL", "https://user:password@workspace.ktk-45.ru/"),
         ("BOT_TOKEN", "invalid"),
-        ("OWNER_VK_ID", "-1"),
-        ("OWNER_VK_ID", "abc"),
-        // The community token goes to VK_API_URL: never over plain HTTP.
-        ("VK_API_URL", "http://api.vk.com/method/"),
-        ("VK_API_URL", "https://token@api.vk.com/method/"),
-        ("VK_GROUP_ID", "0"),
-        ("VK_GROUP_ID", "-5"),
-        ("VK_GROUP_TOKEN", "token-without-a-community"),
     ] {
         let previous = values.insert(key, value);
         assert!(
@@ -803,24 +795,6 @@ fn invalid_configuration_fails_before_network_requests() {
             values.remove(key);
         }
     }
-}
-
-#[test]
-fn vk_settings_are_normalized() {
-    let values = HashMap::from([
-        ("BOT_TOKEN", "123456:TEST"),
-        ("CREDENTIALS_SECRET", "01234567890123456789012345678901"),
-        ("VK_GROUP_TOKEN", "token"),
-        ("VK_GROUP_ID", "242576636"),
-        ("VK_API_URL", "https://api.vk.com/method"),
-    ]);
-    let config = Config::from_values(|k| values.get(k).map(|v| v.to_string())).unwrap();
-    assert_eq!(config.vk_group_id, Some(242576636));
-    // Method names are joined onto the base, so it must end with a slash.
-    assert_eq!(
-        config.vk_api_url.join("messages.send").unwrap().as_str(),
-        "https://api.vk.com/method/messages.send"
-    );
 }
 
 #[test]
@@ -978,7 +952,6 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
     let account = account();
     let texts = [
         render::HELP.to_owned(),
-        render::VK_HELP.to_owned(),
         render::LOGIN_FIRST.to_owned(),
         render::LOGIN_AGAIN.to_owned(),
         render::LOGIN_USAGE.to_owned(),
@@ -989,8 +962,6 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
         render::TOO_MANY_REQUESTS.to_owned(),
         render::LOGGED_OUT.to_owned(),
         render::PRIVATE_ONLY.to_owned(),
-        render::VK_PRIVATE_ONLY.to_owned(),
-        render::VK_PRIVATE_BUTTONS.to_owned(),
         render::FOREIGN_BUTTONS.to_owned(),
         render::STALE_MESSAGE.to_owned(),
         render::REQUEST_FAILED.to_owned(),
@@ -1008,18 +979,15 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
         render::NO_RECIPIENTS.to_owned(),
         render::NO_FILES.to_owned(),
         render::FILES_OFFLINE.to_owned(),
-        render::VK_FILES.to_owned(),
         render::NO_PAIRS_THIS_WEEK.to_owned(),
         render::STALE_SCHEDULE.to_owned(),
         render::signed_in(&account),
-        render::vk_signed_in(&account),
         render::announce_done(3, 1),
         render::file_failed("task.pdf"),
         render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap()),
         render::INLINE_LOGIN.to_owned(),
         render::shared_header(269, &View::own(&account, date())),
         render::inline_day(date(), true),
-        render::vk_menu(&View::own(&account, date()), 269, false),
     ];
     // The "/" menu descriptions follow the same style.
     let texts: Vec<String> = texts
@@ -1054,6 +1022,4 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
         }
         assert!(text.chars().count() <= 220, "too long: {text}");
     }
-    // The only pointer to Telegram is a link.
-    assert!(render::VK_HELP.ends_with(render::TELEGRAM_BOT));
 }

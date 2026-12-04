@@ -30,7 +30,6 @@ EnvironmentFile=/etc/ktk-schedule/%i/bot.env
 Environment=DATABASE_PATH=%S/ktk-schedule/%i/bot.sqlite3
 LoadCredentialEncrypted=bot_token:/etc/ktk-schedule/%i/bot_token.cred
 LoadCredentialEncrypted=credentials_secret:/etc/ktk-schedule/%i/credentials_secret.cred
-LoadCredentialEncrypted=vk_group_token:/etc/ktk-schedule/%i/vk_group_token.cred
 StateDirectory=ktk-schedule/%i
 StateDirectoryMode=0700
 WorkingDirectory=%S/ktk-schedule/%i

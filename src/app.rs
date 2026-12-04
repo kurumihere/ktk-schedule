@@ -126,7 +126,6 @@ pub struct App {
     pub storage: Storage,
     pub bot: Telegram,
     pub bot_username: String,
-    pub vk: Option<Arc<crate::vk::VkClient>>,
     sessions: Cache<i64, Arc<Session>>,
     schedules: Cache<ScheduleKey, Arc<Vec<ScheduleDay>>>,
     pub downloads: Semaphore,
@@ -154,14 +153,6 @@ impl App {
     pub async fn new(config: Config, bot: Telegram, bot_username: String) -> Result<Self> {
         let storage = Storage::open(&config.database_path, Cipher::new(&config.secret)?).await?;
         storage.check_secret().await?;
-        let vk = match (&config.vk_group_token, config.vk_group_id) {
-            (Some(token), Some(group)) => Some(Arc::new(crate::vk::VkClient::new(
-                token.clone(),
-                group,
-                config.vk_api_url.clone(),
-            )?)),
-            _ => None,
-        };
         let site = Site::new(
             config.base_url.clone(),
             config.device.clone(),
@@ -173,7 +164,6 @@ impl App {
             storage,
             bot,
             bot_username,
-            vk,
             sessions: Cache::builder()
                 .max_capacity(512)
                 .time_to_idle(Duration::from_secs(86400))
@@ -927,6 +917,9 @@ impl App {
 
     /// Morning message for one subscriber; `background` fans this out.
     pub async fn notify_one(&self, id: i64, today: NaiveDate) -> Result<()> {
+        if id >= VK_ID_OFFSET {
+            return Ok(());
+        }
         let _guard = self.lock_user(id).await;
         let Some(account) = self.storage.account(id).await? else {
             return Ok(());
@@ -935,22 +928,12 @@ impl App {
             return Ok(());
         }
         let view = View::own(&account, today);
-        let user = PlatformUser::from_storage_id(id);
         let loaded = match self.load(&account, &view, false).await {
             Ok(loaded) => loaded,
             // The session ended overnight: say so once. Without a session the account
             // leaves the notification list, so this message is never repeated.
             Err(error) if login_required(&error) => {
-                match user {
-                    PlatformUser::Telegram(_) => {
-                        self.send(id, render::LOGIN_AGAIN).await?;
-                    }
-                    PlatformUser::Vk(peer) => {
-                        if let Some(vk) = self.vk.as_ref() {
-                            vk.send_message(peer, render::LOGIN_AGAIN, None).await?;
-                        }
-                    }
-                }
+                self.send(id, render::LOGIN_AGAIN).await?;
                 return self.storage.mark_notified(id, &today.to_string()).await;
             }
             Err(error) => return Err(error),
@@ -960,17 +943,8 @@ impl App {
             day_date(&day.date, self.config.timezone) == Some(today)
                 && !non_school_day_scoped(day, &view, !account.teacher_hash.is_empty(), is_personal)
         }) {
-            match user {
-                PlatformUser::Telegram(_) => {
-                    self.show_loaded(&account, &view, None, &loaded, false, "")
-                        .await?;
-                }
-                PlatformUser::Vk(_) => {
-                    if let Some(vk) = self.vk.as_ref() {
-                        crate::vk::show_vk(self, vk, &account, &view, None, false).await?;
-                    }
-                }
-            }
+            self.show_loaded(&account, &view, None, &loaded, false, "")
+                .await?;
         }
         self.storage.mark_notified(id, &today.to_string()).await
     }
@@ -1061,10 +1035,6 @@ pub async fn run(config: Config) -> Result<()> {
     // `stop` ends polling and scheduling; `app.cancel` aborts whatever outlives the drain.
     let stop = CancellationToken::new();
     let background = tokio::spawn(app.clone().background(stop.clone()));
-    let vk_task = app
-        .vk
-        .clone()
-        .map(|vk| tokio::spawn(crate::vk::run(app.clone(), vk, stop.clone())));
     let watchdog = tokio::spawn(crate::systemd::watchdog(stop.clone()));
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     // Connection resets on long polling are routine; teloxide retries with backoff.
@@ -1084,21 +1054,16 @@ pub async fn run(config: Config) -> Result<()> {
     tracing::info!("shutting down");
     crate::systemd::notify("STOPPING=1");
     stop.cancel();
-    let telegram = async {
+    if tokio::time::timeout(DRAIN, async {
         if !dispatch_ended {
             // The dispatcher drains its workers while it is being polled.
             let _ = shutdown.shutdown();
             (&mut dispatch).await;
         }
-    };
-    let drained = async {
-        tokio::join!(telegram, async {
-            if let Some(task) = vk_task {
-                let _ = task.await;
-            }
-        });
-    };
-    if tokio::time::timeout(DRAIN, drained).await.is_err() {
+    })
+    .await
+    .is_err()
+    {
         tracing::warn!("requests still running after {DRAIN:?}; cancelling them");
     }
     app.cancel.cancel();

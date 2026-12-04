@@ -7,10 +7,6 @@ use std::{
 };
 
 // Every message the bot sends lives here: short, neutral, no greetings, no addressing.
-// Telegram and VK share them; VK only differs where the platform does.
-
-pub const TELEGRAM_BOT: &str = "https://t.me/ktk45_schedule_bot";
-
 pub const HELP: &str = "\
 /login логин пароль - вход
 /schedule [дата] - расписание
@@ -18,14 +14,6 @@ pub const HELP: &str = "\
 /logout - выход и удаление данных
 
 В любом чате: @ktk45_schedule_bot 369 1 [дата, чт, завтра] - группа 369, 1 подгруппа";
-
-pub const VK_HELP: &str = "\
-/login логин пароль - вход
-/schedule [дата] - расписание
-/notify_on, /notify_off - утренняя рассылка
-/logout - выход и удаление данных
-
-Telegram: https://t.me/ktk45_schedule_bot";
 
 /// Telegram's command menu ("/" button) in private chats: name without the slash, description.
 pub const COMMANDS: [(&str, &str); 7] = [
@@ -52,10 +40,6 @@ pub const TOO_MANY_LOGINS: &str = "Слишком много попыток вх
 pub const TOO_MANY_REQUESTS: &str = "Слишком много запросов.";
 pub const LOGGED_OUT: &str = "Выход выполнен, данные удалены.";
 pub const PRIVATE_ONLY: &str = "Только в личном чате с ботом.";
-pub const VK_PRIVATE_ONLY: &str = "Только в личных сообщениях сообщества.";
-/// VK snackbar: a plain string inside the event JSON.
-pub const VK_PRIVATE_BUTTONS: &str =
-    r#"{"type":"show_snackbar","text":"Только в личных сообщениях"}"#;
 pub const FOREIGN_BUTTONS: &str = "Кнопки только для владельца, в личном чате.";
 pub const STALE_MESSAGE: &str = "Сообщение устарело: /schedule";
 pub const REQUEST_FAILED: &str = "Не удалось выполнить запрос.";
@@ -71,11 +55,9 @@ pub const NO_ACCESS: &str = "Нет доступа.";
 pub const ANNOUNCE_HINT: &str = "Рассылка: /announce ответом на сообщение.";
 pub const ANNOUNCE_USAGE: &str = "Формат: /announce текст, или /announce ответом на сообщение.";
 pub const ANNOUNCE_OFF: &str = "Рассылка отключена: не задан OWNER_TELEGRAM_ID.";
-pub const VK_ANNOUNCE_OFF: &str = "Рассылка отключена: не задан OWNER_VK_ID.";
 pub const NO_RECIPIENTS: &str = "Получателей нет.";
 pub const NO_FILES: &str = "Файлов нет.";
 pub const FILES_OFFLINE: &str = "Файлы недоступны: сайт не отвечает.";
-pub const VK_FILES: &str = "Файлы доступны в Telegram: https://t.me/ktk45_schedule_bot";
 pub const FILES_HEADER: &str = "📎 Файлы:";
 pub const NO_PAIRS_THIS_WEEK: &str = "Пар на неделе нет.";
 pub const STALE_SCHEDULE: &str = "Сайт недоступен, сохранённая версия.";
@@ -119,14 +101,6 @@ pub fn signed_in(account: &crate::storage::Account) -> String {
     }
 }
 
-/// VK cannot delete the user's message: the password stays in the chat history.
-pub fn vk_signed_in(account: &crate::storage::Account) -> String {
-    format!(
-        "{} Сообщение с паролем стоит удалить из чата.",
-        signed_in(account)
-    )
-}
-
 pub fn stats(users: i64, notify: i64, sessions: u64, uptime_seconds: u64, tz: Tz) -> String {
     format!(
         "📊 Статистика\nПользователи: {users}\nРассылка: {notify}\nСессии в памяти: {sessions}\nАптайм: {}\nЧасовой пояс: {tz}",
@@ -160,14 +134,6 @@ pub fn no_pairs(date: NaiveDate) -> String {
 
 pub fn group_header(group: i64) -> String {
     format!("📋 Группа {group}\n\n")
-}
-
-/// VK settings menu: what is selected now, then the buttons.
-pub fn vk_menu(view: &View, group: i64, teacher: bool) -> String {
-    if teacher {
-        return week_label(view.week());
-    }
-    format!("{}\n{}", inline_title(group, view), week_label(view.week()))
 }
 
 const MONTHS: [&str; 12] = [
