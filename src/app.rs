@@ -539,6 +539,120 @@ impl App {
         Err(failure)
     }
 
+    pub async fn show_schedule_or_reply(
+        &self,
+        id: i64,
+        account: &Account,
+        view: &View,
+    ) -> Result<()> {
+        if let Err(error) = self.show(account, view, None, false).await {
+            if !login_required(&error) {
+                tracing::warn!(user_id = id, error = %error, "schedule failed");
+            }
+            self.send(id, failure(&error)).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn apply_schedule_callback(
+        &self,
+        account: &Account,
+        view: &mut View,
+        data: &str,
+        refresh: &mut bool,
+        week_page_step: i32,
+    ) -> Result<CallbackOutcome> {
+        let today = self.now().date_naive();
+        let teacher = !account.teacher_hash.is_empty();
+        match data {
+            "schedule:week:select" => {
+                view.week_offset = 0;
+                view.screen = Screen::Weeks;
+            }
+            "schedule:week:page:-1" | "schedule:week:page:1" => {
+                let delta = if data.ends_with(":-1") {
+                    -week_page_step
+                } else {
+                    week_page_step
+                };
+                view.week_offset = (view.week_offset + delta).clamp(-520, 520);
+                view.screen = Screen::Weeks;
+            }
+            "schedule:back" => {
+                view.screen = Screen::Schedule;
+                self.pending_groups.invalidate(&account.id).await;
+            }
+            "schedule:today" | "schedule:week:today" => {
+                view.week_offset = 0;
+                view.select_date(today);
+                view.screen = Screen::Schedule;
+            }
+            "schedule:refresh" => {
+                *refresh = true;
+                view.screen = Screen::Schedule;
+            }
+            "schedule:week:prev" | "schedule:week:next" => {
+                let delta = if data.ends_with(":prev") { -7 } else { 7 };
+                view.select_date(shift(view.week(), delta)?);
+                view.screen = Screen::Schedule;
+            }
+            "schedule:prev" | "schedule:next" => {
+                let delta = if data.ends_with(":prev") { -1 } else { 1 };
+                let date = shift(view.date, delta)?;
+                if !within_reach(date, today) {
+                    return Ok(CallbackOutcome::Done);
+                }
+                view.select_date(date);
+                view.screen = Screen::Schedule;
+            }
+            "schedule:subgroup:left"
+            | "schedule:subgroup:right"
+            | "schedule:subgroup:all"
+            | "schedule:subgroup:set:left"
+            | "schedule:subgroup:set:right"
+            | "schedule:subgroup:set:all" => {
+                if teacher {
+                    return Ok(CallbackOutcome::Done);
+                }
+                view.show_all = data.ends_with(":all");
+                if !view.show_all {
+                    view.subgroup = if data.ends_with(":right") {
+                        "right"
+                    } else {
+                        "left"
+                    }
+                    .into();
+                }
+                if view.group.is_none() {
+                    self.storage
+                        .set_subgroup(account.id, &view.subgroup, view.show_all)
+                        .await?;
+                }
+                view.screen = Screen::Schedule;
+            }
+            _ if data.starts_with("schedule:week:open:") => {
+                let Some(millis) = data
+                    .strip_prefix("schedule:week:open:")
+                    .and_then(|s| s.parse::<i64>().ok())
+                else {
+                    return Ok(CallbackOutcome::Done);
+                };
+                let Some(at) = chrono::DateTime::from_timestamp_millis(millis) else {
+                    return Ok(CallbackOutcome::Done);
+                };
+                let date = at.with_timezone(&self.config.timezone).date_naive();
+                if !within_reach(date, today) {
+                    return Ok(CallbackOutcome::Done);
+                }
+                view.select_date(week_start(date));
+                view.week_offset = 0;
+                view.screen = Screen::Schedule;
+            }
+            _ => return Ok(CallbackOutcome::Unhandled),
+        }
+        Ok(CallbackOutcome::Show)
+    }
+
     pub async fn send(&self, id: i64, text: &str) -> Result<Message> {
         Ok(self
             .bot
@@ -992,4 +1106,42 @@ pub async fn run(config: Config) -> Result<()> {
     }
     app.storage.close().await;
     Ok(())
+}
+
+pub enum CallbackOutcome {
+    Show,
+    Done,
+    Unhandled,
+}
+
+/// The reply for a failed request: a lost session needs the user, anything else just failed.
+pub fn failure(error: &anyhow::Error) -> &'static str {
+    if login_required(error) {
+        render::LOGIN_AGAIN
+    } else {
+        render::SCHEDULE_FAILED
+    }
+}
+
+/// The reply for a failed sign-in: wrong credentials, or the site did not answer.
+pub fn login_failure(error: &anyhow::Error) -> &'static str {
+    if error.is::<workspace::CredentialsRejected>() {
+        render::LOGIN_REJECTED
+    } else {
+        render::SITE_DOWN
+    }
+}
+
+pub fn command(text: &str) -> (&str, &str) {
+    let text = text.trim();
+    text.split_once(char::is_whitespace)
+        .map(|(c, a)| (c, a.trim()))
+        .unwrap_or((text, ""))
+}
+
+pub fn parse_group_id(text: &str) -> Option<i64> {
+    text.trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|g| (1..=100_000).contains(g))
 }

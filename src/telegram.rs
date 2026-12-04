@@ -1,9 +1,8 @@
 use crate::{
-    app::{App, login_required},
+    app::{App, CallbackOutcome, command, failure, login_failure, login_required, parse_group_id},
     model::*,
     render,
     storage::Account,
-    workspace::CredentialsRejected,
 };
 use anyhow::{Result, anyhow};
 use chrono::NaiveDate;
@@ -162,31 +161,6 @@ pub fn week_keyboard(view: &View, tz: Tz) -> Result<Keyboard> {
     }
     rows.push(vec![button("Текущая неделя", "schedule:week:today")]);
     Ok(Keyboard::new(rows))
-}
-
-/// The reply for a failed request: a lost session needs the user, anything else just failed.
-pub fn failure(error: &anyhow::Error) -> &'static str {
-    if login_required(error) {
-        render::LOGIN_AGAIN
-    } else {
-        render::SCHEDULE_FAILED
-    }
-}
-
-/// The reply for a failed sign-in: wrong credentials, or the site did not answer.
-pub fn login_failure(error: &anyhow::Error) -> &'static str {
-    if error.is::<CredentialsRejected>() {
-        render::LOGIN_REJECTED
-    } else {
-        render::SITE_DOWN
-    }
-}
-
-pub fn command(text: &str) -> (&str, &str) {
-    let text = text.trim();
-    text.split_once(char::is_whitespace)
-        .map(|(c, a)| (c, a.trim()))
-        .unwrap_or((text, ""))
 }
 
 /// Which subgroup an inline query asks for.
@@ -415,7 +389,7 @@ pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
             match result {
                 Ok(Ok(())) => (),
                 Ok(Err(error)) if login_required(&error) => { let _ = app.send(id, render::LOGIN_AGAIN).await; }
-                Ok(Err(error)) => { tracing::error!(chat_id=id, error=%error, "message handler failed"); let _ = app.send(id, render::REQUEST_FAILED).await; }
+                Ok(Err(error)) => { tracing::warn!(chat_id=id, error=%error, "message handler failed"); let _ = app.send(id, render::REQUEST_FAILED).await; }
                 Err(_) => { let _ = app.send(id, render::TIMEOUT).await; }
             }
         }
@@ -479,16 +453,13 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 Ok(a) => {
                     app.send(id, &render::signed_in(&a)).await?;
                     // The timetable right away: no extra command needed.
-                    if let Err(error) = app
-                        .show(&a, &View::own(&a, app.now().date_naive()), None, false)
-                        .await
-                    {
-                        tracing::warn!(chat_id=id,error=%error,"schedule after login failed");
-                        app.send(id, failure(&error)).await?;
-                    }
+                    app.show_schedule_or_reply(id, &a, &View::own(&a, app.now().date_naive()))
+                        .await?;
                 }
                 Err(error) => {
-                    tracing::warn!(chat_id=id,error=%error,"login failed");
+                    if !error.is::<crate::workspace::CredentialsRejected>() {
+                        tracing::warn!(chat_id = id, error = %error, "login failed");
+                    }
                     app.send(id, login_failure(&error)).await?;
                 }
             }
@@ -520,13 +491,8 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 }
             };
             app.pending_groups.invalidate(&id).await;
-            match app.show(&a, &View::own(&a, date), None, false).await {
-                Ok(()) => (),
-                Err(error) => {
-                    tracing::warn!(chat_id=id,error=%error,"schedule failed");
-                    app.send(id, failure(&error)).await?;
-                }
-            }
+            app.show_schedule_or_reply(id, &a, &View::own(&a, date))
+                .await?;
         }
         "/notify_on" | "/notify_off" => {
             if !private(message) {
@@ -559,12 +525,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 && !text.starts_with('/')
                 && let Some(message_id) = app.pending_groups.get(&id).await
             {
-                let group = text
-                    .trim()
-                    .parse::<i64>()
-                    .ok()
-                    .filter(|g| (1..=100_000).contains(g));
-                let Some(group) = group else {
+                let Some(group) = parse_group_id(text) else {
                     app.send(id, render::GROUP_FORMAT).await?;
                     return Ok(());
                 };
@@ -613,7 +574,8 @@ async fn announce(app: &App, message: &Message, text: &str) -> Result<()> {
         app.send(id, render::NO_ACCESS).await?;
         return Ok(());
     }
-    if text.is_empty() && message.reply_to_message().is_none() {
+    let reply_id = message.reply_to_message().map(|m| m.id);
+    if text.is_empty() && reply_id.is_none() {
         app.send(id, render::ANNOUNCE_USAGE).await?;
         return Ok(());
     }
@@ -627,13 +589,11 @@ async fn announce(app: &App, message: &Message, text: &str) -> Result<()> {
         return Ok(());
     }
     let results = stream::iter(recipients.into_iter().map(|recipient| async move {
-        if text.is_empty() {
+        if let Some(reply_id) = reply_id
+            && text.is_empty()
+        {
             app.bot
-                .copy_message(
-                    ChatId(recipient),
-                    message.chat.id,
-                    message.reply_to_message().unwrap().id,
-                )
+                .copy_message(ChatId(recipient), message.chat.id, reply_id)
                 .await
                 .map(|_| ())
         } else {
@@ -701,121 +661,56 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
         app.send(id, render::STALE_MESSAGE).await?;
         return Ok(());
     };
-    let today = app.now().date_naive();
     let mut refresh = false;
-    match data {
-        "schedule:group:select" => {
-            view.screen = Screen::GroupInput;
-            app.present(
-                id,
-                Some(message),
-                render::GROUP_PROMPT,
-                Keyboard::new(vec![vec![button("↩️ Назад", "schedule:back")]]),
-                &view,
-            )
-            .await?;
-            app.pending_groups.insert(id, message.0).await;
-            return Ok(());
-        }
-        "schedule:week:select" => {
-            view.week_offset = 0;
-            view.screen = Screen::Weeks;
-        }
-        "schedule:week:page:-1" | "schedule:week:page:1" => {
-            let delta = if data.ends_with(":-1") { -5 } else { 5 };
-            view.week_offset = (view.week_offset + delta).clamp(-520, 520);
-            view.screen = Screen::Weeks;
-        }
-        "schedule:back" => {
-            view.screen = Screen::Schedule;
-            app.pending_groups.invalidate(&id).await;
-        }
-        "schedule:my" => {
-            let date = view.date;
-            view = View::own(&a, date);
-            if a.teacher_hash.is_empty() {
-                view.subgroup = a.personal_subgroup.clone();
-                view.show_all = false;
-                app.storage.set_subgroup(id, &view.subgroup, false).await?;
-            }
-        }
-        "schedule:subgroup:left" | "schedule:subgroup:right" | "schedule:subgroup:all" => {
-            if !a.teacher_hash.is_empty() {
+    match app
+        .apply_schedule_callback(&a, &mut view, data, &mut refresh, 5)
+        .await?
+    {
+        CallbackOutcome::Show => (),
+        CallbackOutcome::Done => return Ok(()),
+        CallbackOutcome::Unhandled => match data {
+            "schedule:group:select" => {
+                view.screen = Screen::GroupInput;
+                app.present(
+                    id,
+                    Some(message),
+                    render::GROUP_PROMPT,
+                    Keyboard::new(vec![vec![button("↩️ Назад", "schedule:back")]]),
+                    &view,
+                )
+                .await?;
+                app.pending_groups.insert(id, message.0).await;
                 return Ok(());
             }
-            view.show_all = data.ends_with(":all");
-            if !view.show_all {
-                view.subgroup = if data.ends_with(":right") {
-                    "right"
-                } else {
-                    "left"
+            "schedule:my" => {
+                let date = view.date;
+                view = View::own(&a, date);
+                if a.teacher_hash.is_empty() {
+                    view.subgroup = a.personal_subgroup.clone();
+                    view.show_all = false;
+                    app.storage.set_subgroup(id, &view.subgroup, false).await?;
                 }
-                .into();
             }
-            if view.group.is_none() {
-                app.storage
-                    .set_subgroup(id, &view.subgroup, view.show_all)
-                    .await?;
+            "schedule:download" => {
+                return download(app, &a, &view).await;
             }
-            view.screen = Screen::Schedule;
-        }
-        "schedule:today" | "schedule:week:today" => {
-            view.select_date(today);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:refresh" => {
-            refresh = true;
-            view.screen = Screen::Schedule;
-        }
-        "schedule:week:prev" => {
-            view.select_date(shift(view.week(), -7)?);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:week:next" => {
-            view.select_date(shift(view.week(), 7)?);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:download" => {
-            return download(app, &a, &view).await;
-        }
-        _ if data.starts_with("schedule:week:open:") => {
-            let millis: i64 = data.trim_start_matches("schedule:week:open:").parse()?;
-            let date = chrono::DateTime::from_timestamp_millis(millis)
-                .ok_or_else(|| anyhow!("invalid week"))?
-                .with_timezone(&app.config.timezone)
-                .date_naive();
-            if !within_reach(date, today) {
-                return Ok(());
+            _ if data.starts_with("schedule:day:") => {
+                let index: usize = data.trim_start_matches("schedule:day:").parse()?;
+                let loaded = app.load(&a, &view, false).await?;
+                let Some(day) = loaded.days.get(index) else {
+                    return Ok(());
+                };
+                view.select_date(
+                    day_date(&day.date, app.config.timezone)
+                        .ok_or_else(|| anyhow!("invalid schedule date"))?,
+                );
+                view.screen = Screen::Schedule;
+                return app
+                    .show_loaded(&a, &view, Some(message), &loaded, false, "")
+                    .await;
             }
-            view.select_date(week_start(date));
-            view.week_offset = 0;
-            view.screen = Screen::Schedule;
-        }
-        // Calendar days, as in VK: a day off shows `render::no_pairs` ("выходной").
-        "schedule:prev" | "schedule:next" => {
-            let date = shift(view.date, if data == "schedule:prev" { -1 } else { 1 })?;
-            if !within_reach(date, today) {
-                return Ok(());
-            }
-            view.select_date(date);
-            view.screen = Screen::Schedule;
-        }
-        _ if data.starts_with("schedule:day:") => {
-            let index: usize = data.trim_start_matches("schedule:day:").parse()?;
-            let loaded = app.load(&a, &view, false).await?;
-            let Some(day) = loaded.days.get(index) else {
-                return Ok(());
-            };
-            view.select_date(
-                day_date(&day.date, app.config.timezone)
-                    .ok_or_else(|| anyhow!("invalid schedule date"))?,
-            );
-            view.screen = Screen::Schedule;
-            return app
-                .show_loaded(&a, &view, Some(message), &loaded, false, "")
-                .await;
-        }
-        _ => return Ok(()),
+            _ => return Ok(()),
+        },
     }
     if view.screen == Screen::Weeks {
         app.present(

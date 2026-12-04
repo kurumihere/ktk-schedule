@@ -1,5 +1,5 @@
 use crate::{
-    app::{App, login_required},
+    app::{App, CallbackOutcome, command, failure, login_failure, login_required, parse_group_id},
     model::*,
     render,
     storage::Account,
@@ -577,7 +577,7 @@ pub async fn handle_message(app: &Arc<App>, vk: &Arc<VkClient>, msg: MessageObje
     let user_id = msg.from_id;
     let storage_id = PlatformUser::Vk(user_id).to_storage_id();
     let text = msg.text.trim();
-    let (command, args) = crate::telegram::command(text);
+    let (command, args) = command(text);
     // VK buttons and people type words like "Начать": compare them case-insensitively.
     let word = text.to_lowercase();
 
@@ -611,8 +611,10 @@ pub async fn handle_message(app: &Arc<App>, vk: &Arc<VkClient>, msg: MessageObje
                 show_vk(app, vk, &user_account, &view, None, false).await?;
             }
             Err(e) => {
-                tracing::warn!(error=%e, "vk login failed");
-                vk.send_message(msg.peer_id, crate::telegram::login_failure(&e), None)
+                if !e.is::<crate::workspace::CredentialsRejected>() {
+                    tracing::warn!(error = %e, "vk login failed");
+                }
+                vk.send_message(msg.peer_id, login_failure(&e), None)
                     .await?;
             }
         }
@@ -691,10 +693,7 @@ pub async fn handle_message(app: &Arc<App>, vk: &Arc<VkClient>, msg: MessageObje
         return Ok(());
     }
 
-    // Check if the user is inputting a group number
-    if let Ok(group_id) = text.parse::<i64>()
-        && (1..=100_000).contains(&group_id)
-    {
+    if let Some(group_id) = parse_group_id(text) {
         let mut view = View::own(&account, app.now().date_naive());
         view.group = Some(group_id);
         view.screen = Screen::Schedule;
@@ -807,134 +806,45 @@ pub async fn handle_callback(
         None => View::own(&account, app.now().date_naive()),
     };
 
-    let today = app.now().date_naive();
     let mut refresh = false;
-
-    match data.as_str() {
-        "schedule:prev" => {
-            view.select_date(shift(view.date, -1)?);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:next" => {
-            view.select_date(shift(view.date, 1)?);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:today" => {
-            view.select_date(today);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:refresh" => {
-            refresh = true;
-            view.screen = Screen::Schedule;
-        }
-        "schedule:my" => {
-            view = View::own(&account, today);
-        }
-        "schedule:back" => {
-            view.screen = Screen::Schedule;
-        }
-        "schedule:group:select" => {
-            view.screen = Screen::GroupInput;
-            let keyboard = VkKeyboard {
-                inline: true,
-                buttons: vec![vec![button_cb("Назад", "schedule:back", "secondary")]],
-            };
-            vk.edit_message(
-                event.peer_id,
-                i64::from(cmid),
-                render::GROUP_PROMPT,
-                Some(&keyboard),
-            )
-            .await?;
-            app.storage.save_view(storage_id, cmid, &view).await?;
-            return Ok(());
-        }
-        "schedule:week:select" => {
-            view.week_offset = 0;
-            view.screen = Screen::Weeks;
-        }
-        "schedule:week:page:-1" | "schedule:week:page:1" => {
-            let delta = if data.ends_with(":-1") { -4 } else { 4 };
-            view.week_offset = (view.week_offset + delta).clamp(-520, 520);
-            view.screen = Screen::Weeks;
-        }
-        "schedule:week:prev" => {
-            view.select_date(shift(view.date, -7)?);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:week:next" => {
-            view.select_date(shift(view.date, 7)?);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:week:today" => {
-            view.week_offset = 0;
-            view.select_date(today);
-            view.screen = Screen::Schedule;
-        }
-        "schedule:subgroup:menu" => {
-            view.screen = Screen::Subgroup;
-        }
-        "schedule:subgroup:set:all"
-        | "schedule:subgroup:all"
-        | "schedule:subgroup:set:left"
-        | "schedule:subgroup:left"
-        | "schedule:subgroup:set:right"
-        | "schedule:subgroup:right" => {
-            if teacher {
-                return Ok(());
+    match app
+        .apply_schedule_callback(&account, &mut view, &data, &mut refresh, 4)
+        .await?
+    {
+        CallbackOutcome::Show => (),
+        CallbackOutcome::Done => return Ok(()),
+        CallbackOutcome::Unhandled => match data.as_str() {
+            "schedule:my" => {
+                view = View::own(&account, app.now().date_naive());
             }
-            view.show_all = data.ends_with(":all");
-            if !view.show_all {
-                view.subgroup = if data.ends_with(":right") {
-                    "right"
-                } else {
-                    "left"
+            "schedule:group:select" => {
+                view.screen = Screen::GroupInput;
+            }
+            "schedule:subgroup:menu" => {
+                view.screen = Screen::Subgroup;
+            }
+            _ if data.starts_with("schedule:day:") => {
+                let Some(index) = data
+                    .strip_prefix("schedule:day:")
+                    .and_then(|i| i.parse::<usize>().ok())
+                else {
+                    return Ok(());
+                };
+                let loaded = app.load(&account, &view, false).await?;
+                if let Some(day) = loaded.days.get(index)
+                    && let Some(d) = day_date(&day.date, app.config.timezone)
+                {
+                    view.select_date(d);
+                    view.screen = Screen::Schedule;
                 }
-                .into();
             }
-            // Filtering another group's timetable must not change the user's own preference.
-            if view.group.is_none() {
-                app.storage
-                    .set_subgroup(storage_id, &view.subgroup, view.show_all)
+            "schedule:download" => {
+                vk.send_message(event.peer_id, render::VK_FILES, None)
                     .await?;
-            }
-            view.screen = Screen::Schedule;
-        }
-        _ if data.starts_with("schedule:day:") => {
-            let Some(index) = data
-                .strip_prefix("schedule:day:")
-                .and_then(|i| i.parse::<usize>().ok())
-            else {
                 return Ok(());
-            };
-            let loaded = app.load(&account, &view, false).await?;
-            if let Some(day) = loaded.days.get(index)
-                && let Some(d) = day_date(&day.date, app.config.timezone)
-            {
-                view.select_date(d);
-                view.screen = Screen::Schedule;
             }
-        }
-        _ if data.starts_with("schedule:week:open:") => {
-            let Some(date) = data
-                .strip_prefix("schedule:week:open:")
-                .and_then(|millis| millis.parse().ok())
-                .and_then(chrono::DateTime::from_timestamp_millis)
-                .map(|at| at.with_timezone(&app.config.timezone).date_naive())
-                .filter(|date| within_reach(*date, today))
-            else {
-                return Ok(());
-            };
-            view.select_date(week_start(date));
-            view.week_offset = 0;
-            view.screen = Screen::Schedule;
-        }
-        "schedule:download" => {
-            vk.send_message(event.peer_id, render::VK_FILES, None)
-                .await?;
-            return Ok(());
-        }
-        _ => return Ok(()),
+            _ => return Ok(()),
+        },
     }
 
     show_vk(app, vk, &account, &view, Some(cmid), refresh).await
@@ -1059,7 +969,7 @@ async fn dispatch(app: Arc<App>, vk: Arc<VkClient>, update: LongPollUpdate) {
                 if !login_required(&error) {
                     tracing::warn!(%error, "vk handler failed");
                 }
-                let _ = vk.send_message(peer, crate::telegram::failure(&error), None).await;
+                let _ = vk.send_message(peer, failure(&error), None).await;
             }
             Err(_) => {
                 let _ = vk.send_message(peer, render::TIMEOUT, None).await;
