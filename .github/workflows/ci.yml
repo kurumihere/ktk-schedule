@@ -21,11 +21,18 @@ jobs:
   test:
     name: test
     runs-on: self-hosted
+    # Match the target host OS (Debian 13) and runner workspace ownership.
+    container: debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
     timeout-minutes: 30
     concurrency:
       group: test-${{ github.ref }}
       cancel-in-progress: true
     steps:
+      - name: install build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends build-essential cmake curl git ca-certificates
+
       - name: checkout
         uses: actions/checkout@v7
         with:
