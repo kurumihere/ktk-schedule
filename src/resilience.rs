@@ -1,5 +1,5 @@
 use std::{
-    sync::Mutex,
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -39,7 +39,7 @@ impl Circuit {
         self.acquire_at(Instant::now())
     }
     fn acquire_at(&self, now: Instant) -> Option<Permit<'_>> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.probing || state.until.is_some_and(|until| now < until) {
             return None;
         }
@@ -61,7 +61,11 @@ impl Permit<'_> {
 }
 impl Drop for Permit<'_> {
     fn drop(&mut self) {
-        let mut state = self.circuit.state.lock().unwrap();
+        let mut state = self
+            .circuit
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if state.generation != self.generation {
             return;
         }

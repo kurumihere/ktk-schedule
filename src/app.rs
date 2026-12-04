@@ -240,18 +240,14 @@ impl App {
         true
     }
 
-    pub async fn authenticate(&self, login: &str, password: &str) -> Result<Workspace> {
-        tokio::time::timeout(
-            Duration::from_secs(45),
-            Workspace::login(&self.site, login, password),
-        )
-        .await?
-    }
-
     /// Sign in with the user's credentials. The password reaches the site once and is
     /// dropped here: only the resulting site session is stored.
     pub async fn sign_in(&self, id: i64, login: &str, password: &str) -> Result<Account> {
-        let client = self.authenticate(login, password).await?;
+        let client = tokio::time::timeout(
+            Duration::from_secs(45),
+            Workspace::login(&self.site, login, password),
+        )
+        .await??;
         let group_id = if client.group > 0 {
             client.group
         } else {
@@ -278,12 +274,9 @@ impl App {
             notify: false,
         };
         let record = client.session_record().await;
-        self.end_previous_session(id, &record.session_id).await;
+        self.revoke_existing(id, Some(&record.session_id)).await;
         self.storage.save_account(&account, &record).await?;
-        self.schedules
-            .invalidate_entries_if(move |(user, _, _), _| *user == id)
-            .map_err(|e| anyhow!("{e}"))?;
-        self.pending_groups.invalidate(&id).await;
+        self.invalidate_user_caches(id).await?;
         // Detection already fetched this week's personal timetable: let /schedule reuse it.
         if let Some((week, days)) = this_week
             && account.teacher_hash.is_empty()
@@ -339,14 +332,22 @@ impl App {
         (detected, this_week)
     }
 
-    /// End the account's previous site session, unless the site handed out the same one.
-    async fn end_previous_session(&self, id: i64, current: &str) {
+    async fn invalidate_user_caches(&self, id: i64) -> Result<()> {
+        self.pending_groups.invalidate(&id).await;
+        self.schedules
+            .invalidate_entries_if(move |(user, _, _), _| *user == id)
+            .map_err(|e| anyhow!("{e}"))?;
+        Ok(())
+    }
+
+    /// End the account's previous site session, unless `except` matches the same session id.
+    async fn revoke_existing(&self, id: i64, except: Option<&str>) {
         let previous = match self.sessions.get(&id).await {
             Some(session) => Some(session.client.session_record().await),
             None => self.storage.session(id).await.ok().flatten(),
         };
-        if let Some(previous) =
-            previous.filter(|p| !p.session_id.is_empty() && p.session_id != current)
+        if let Some(previous) = previous
+            .filter(|p| !p.session_id.is_empty() && except != Some(p.session_id.as_str()))
         {
             self.revoke(id, &previous).await;
         }
@@ -425,12 +426,22 @@ impl App {
     /// Cookies the site rotated must survive a restart, or the restored session is stale.
     async fn persist_cookies(&self, id: i64, session: &Session) {
         let current = session.client.cookie_header();
-        if *session.saved_cookies.lock().unwrap() == current {
+        if *session
+            .saved_cookies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            == current
+        {
             return;
         }
         let record = session.client.session_record().await;
         match self.storage.save_session(id, &record).await {
-            Ok(()) => *session.saved_cookies.lock().unwrap() = current,
+            Ok(()) => {
+                *session
+                    .saved_cookies
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = current;
+            }
             Err(error) => {
                 tracing::warn!(user_id = id, error = %error, "could not persist rotated cookies")
             }
@@ -439,20 +450,10 @@ impl App {
 
     // The caller holds lock_user, as for login, callbacks and notifications.
     pub async fn sign_out(&self, id: i64) -> Result<()> {
-        let record = match self.sessions.get(&id).await {
-            Some(session) => Some(session.client.session_record().await),
-            None => self.storage.session(id).await.ok().flatten(),
-        };
-        if let Some(record) = record {
-            self.revoke(id, &record).await;
-        }
+        self.revoke_existing(id, None).await;
         self.storage.delete_account(id).await?;
         self.sessions.invalidate(&id).await;
-        self.pending_groups.invalidate(&id).await;
-        self.schedules
-            .invalidate_entries_if(move |(user, _, _), _| *user == id)
-            .map_err(|e| anyhow!("{e}"))?;
-        Ok(())
+        self.invalidate_user_caches(id).await
     }
 
     pub async fn load(&self, account: &Account, view: &View, refresh: bool) -> Result<Loaded> {
@@ -496,7 +497,7 @@ impl App {
                     .save_schedule(account.id, &scope, &week, &days)
                     .await
                 {
-                    tracing::warn!(error=%error, "could not persist schedule cache");
+                    tracing::warn!(user_id = account.id, error = %error, "could not persist schedule cache");
                 }
                 Ok::<_, anyhow::Error>(Arc::new(days))
             })
@@ -526,7 +527,7 @@ impl App {
         };
         if let Some(days) = self.storage.schedule(account.id, &scope, &week).await? {
             tracing::warn!(
-                account_id = account.id,
+                user_id = account.id,
                 "using saved schedule after workspace failure"
             );
             return Ok(Loaded {
@@ -626,6 +627,31 @@ impl App {
         }
     }
 
+    async fn load_references(&self, id: i64, session: Option<&Session>) -> Arc<ReferenceData> {
+        match session {
+            Some(session) => {
+                let refs = session.references().await;
+                self.persist_references(id, session, &refs).await;
+                refs
+            }
+            None => self
+                .storage
+                .references(id)
+                .await
+                .ok()
+                .flatten()
+                .map(Arc::new)
+                .unwrap_or_default(),
+        }
+    }
+
+    fn selected_day<'a>(&self, loaded: &'a Loaded, date: NaiveDate) -> Option<&'a ScheduleDay> {
+        loaded
+            .days
+            .iter()
+            .find(|day| day_date(&day.date, self.config.timezone) == Some(date))
+    }
+
     pub async fn render_schedule_content(
         &self,
         account: &Account,
@@ -637,12 +663,8 @@ impl App {
         let now = self.now();
         let teacher = !account.teacher_hash.is_empty();
         let is_personal = view.scope(account) == "personal";
-        let selected = loaded
-            .days
-            .iter()
-            .find(|day| day_date(&day.date, self.config.timezone) == Some(view.date));
         let mut file_count = 0;
-        let text = match selected {
+        let text = match self.selected_day(loaded, view.date) {
             Some(day) if !non_school_day_scoped(day, view, teacher, is_personal) => {
                 let subjects = visible_subjects_scoped(day, view, teacher, is_personal);
                 let (refs, assets) = if let Some(session) = loaded.session.as_ref() {
@@ -658,15 +680,10 @@ impl App {
                     self.persist_references(account.id, session, &refs).await;
                     (refs, assets)
                 } else {
-                    let refs = self
-                        .storage
-                        .references(account.id)
-                        .await
-                        .ok()
-                        .flatten()
-                        .map(Arc::new)
-                        .unwrap_or_default();
-                    (refs, Assets::default())
+                    (
+                        self.load_references(account.id, None).await,
+                        Assets::default(),
+                    )
                 };
                 if !teacher {
                     // Exactly the files the download button delivers: unique IDs.
@@ -707,27 +724,11 @@ impl App {
         let group = view
             .group
             .ok_or_else(|| anyhow!("shared timetables need a group view"))?;
-        let selected = loaded
-            .days
-            .iter()
-            .find(|day| day_date(&day.date, self.config.timezone) == Some(view.date));
-        let text = match selected {
+        let text = match self.selected_day(loaded, view.date) {
             Some(day) if !non_school_day_scoped(day, view, false, false) => {
-                let refs = match loaded.session.as_ref() {
-                    Some(session) => {
-                        let refs = session.references().await;
-                        self.persist_references(account.id, session, &refs).await;
-                        refs
-                    }
-                    None => self
-                        .storage
-                        .references(account.id)
-                        .await
-                        .ok()
-                        .flatten()
-                        .map(Arc::new)
-                        .unwrap_or_default(),
-                };
+                let refs = self
+                    .load_references(account.id, loaded.session.as_deref())
+                    .await;
                 render::shared_schedule(day, view, &refs, self.now())
             }
             _ if loaded.days.is_empty() => render::NO_PAIRS_THIS_WEEK.into(),
@@ -878,8 +879,8 @@ impl App {
                     Ok(ids) => {
                         let task = stream::iter(ids.into_iter().map(|id| {
                             let app = &self;
-                            async move { if let Err(e) = app.notify_one(id, now.date_naive()).await { tracing::warn!(account_id = id, error = %e, "notification failed"); } }
-                        })).boxed().buffer_unordered(4).collect::<Vec<_>>();
+                            async move { if let Err(e) = app.notify_one(id, now.date_naive()).await { tracing::warn!(user_id = id, error = %e, "notification failed"); } }
+                        })).buffer_unordered(4).collect::<Vec<_>>();
                         tokio::select! { _ = self.cancel.cancelled() => break, _ = task => () }
                     }
                     Err(e) => tracing::error!(error = %e, "could not read notification recipients"),
