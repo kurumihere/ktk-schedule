@@ -53,6 +53,7 @@ jobs:
         run: cargo build --locked --release
 
       - name: deploy
+        timeout-minutes: 5
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           TARGET_HOST: ${{ secrets.VPS_HOST }}
@@ -67,7 +68,8 @@ jobs:
           trap 'rm -f ~/.ssh/deploy_key' EXIT
 
           zstd -q -c -T0 target/release/ktk-schedule | \
-            ssh -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -i ~/.ssh/deploy_key "root@$TARGET_HOST" "
+            ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -i ~/.ssh/deploy_key "root@$TARGET_HOST" "
               set -eu
               unit=ktk-schedule@$DEPLOY_TARGET.service
               bin=/opt/ktk-schedule/$DEPLOY_TARGET/ktk-schedule
