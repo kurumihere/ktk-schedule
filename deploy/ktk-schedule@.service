@@ -1,7 +1,6 @@
 # One bot instance: ktk-schedule@prod or ktk-schedule@test.
-# Settings: /etc/ktk-schedule/%i/bot.env. Secrets: encrypted systemd credentials next to it
-# (deploy/install.sh creates both). Binary: /opt/ktk-schedule/%i, installed by
-# /usr/local/sbin/ktk-schedule-deploy. Data: /var/lib/ktk-schedule/%i.
+# Settings: /etc/ktk-schedule/%i/bot.env. Secrets: encrypted systemd credentials next to it.
+# Binary: /opt/ktk-schedule/%i/ktk-schedule. Data: /var/lib/ktk-schedule/%i.
 [Unit]
 Description=KTK schedule bot (%i)
 Documentation=https://github.com/kurumihere/ktk-schedule
