@@ -44,10 +44,7 @@ pub struct VkButton {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum VkAction {
-    Callback {
-        label: String,
-        payload: String,
-    },
+    Callback { label: String, payload: String },
 }
 
 /// Long poll access. The key reads the community's events: never log it.
@@ -799,7 +796,6 @@ pub async fn handle_callback(
     let Some(account) = app.storage.account(storage_id).await? else {
         return Ok(());
     };
-    let teacher = !account.teacher_hash.is_empty();
 
     let mut view = match app.storage.view(storage_id, cmid).await? {
         Some(v) => v,

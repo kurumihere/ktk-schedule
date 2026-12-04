@@ -289,7 +289,6 @@ fn vk_schedule_keyboard_strictly_obeys_vk_limits() {
                     pair: 1,
                     ..Default::default()
                 }],
-                ..Default::default()
             })
             .collect();
 

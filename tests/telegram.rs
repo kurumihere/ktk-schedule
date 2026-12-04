@@ -111,21 +111,20 @@ async fn inline_query_shares_another_groups_timetable_without_personal_data() {
 
 #[tokio::test]
 async fn inline_results_pick_a_day_with_the_asked_one_last() {
-    use wiremock::{
-        Mock, ResponseTemplate,
-        matchers::path,
-    };
+    use wiremock::{Mock, ResponseTemplate, matchers::path};
     let college = College::start(false).await;
     // Group 271: pairs on Tuesday and Thursday, an empty Wednesday in between.
-    let lesson = |date: &str, name: &str| json!({
-        "date": date,
-        "pages": [{"pairs": [{"pairNumber": 1, "lesson": {
-            "journalId": 7, "date": date, "pairNumber": 1, "groupId": "271",
-            "subgroup": "middle", "teacherId": "t-1", "auditoriumId": 389,
-            "disciplineShortName": name, "disciplineFullName": name,
-            "pairTypeId": 5, "academicHours": 2
-        }}]}]
-    });
+    let lesson = |date: &str, name: &str| {
+        json!({
+            "date": date,
+            "pages": [{"pairs": [{"pairNumber": 1, "lesson": {
+                "journalId": 7, "date": date, "pairNumber": 1, "groupId": "271",
+                "subgroup": "middle", "teacherId": "t-1", "auditoriumId": 389,
+                "disciplineShortName": name, "disciplineFullName": name,
+                "pairTypeId": 5, "academicHours": 2
+            }}]}]
+        })
+    };
     let mut base = digital_week("2026-08-31", "Tuesday", "middle", "271");
     base["result"]["days"] = json!([
         lesson("2026-09-01", "Tuesday"),
@@ -251,12 +250,9 @@ async fn changing_weeks_keeps_the_selected_foreign_group_and_other_messages_unch
     assert_eq!(updated.week().to_string(), "2026-09-07");
     assert_eq!(app.storage.view(42, 101).await.unwrap(), Some(second));
     let requests = college.server.received_requests().await.unwrap();
-    assert!(
-        requests
-            .iter()
-            .any(|r| r.url.path() == ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP
-                && server_fn_data(r)["groupId"] == "270")
-    );
+    assert!(requests.iter().any(|r| r.url.path()
+        == ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP
+        && server_fn_data(r)["groupId"] == "270"));
 }
 
 #[tokio::test]

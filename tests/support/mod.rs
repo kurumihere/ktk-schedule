@@ -5,8 +5,8 @@ use ktk_schedule::{
     model::{decode_seroval, seroval_escape},
     workspace::{
         DEFAULT_DIGITAL_GROUP, DEFAULT_DIGITAL_LOGOUT, DEFAULT_DIGITAL_SIGN_IN,
-        DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_STUDENT_HOMEWORK, DEFAULT_DIGITAL_TEACHER,
-        Site, Workspace,
+        DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_STUDENT_HOMEWORK, DEFAULT_DIGITAL_TEACHER, Site,
+        Workspace,
     },
 };
 use serde_json::{Value, json};

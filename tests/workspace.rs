@@ -233,10 +233,10 @@ async fn file_redirect_loops_are_bounded() {
     let client = college.login().await;
     client.schedule(269, week(), "personal").await.unwrap();
     Mock::given(path("/api/timetable/students/self/lessons/7/files/10"))
-        .respond_with(
-            ResponseTemplate::new(302)
-                .insert_header("Location", "/api/timetable/students/self/lessons/7/files/10"),
-        )
+        .respond_with(ResponseTemplate::new(302).insert_header(
+            "Location",
+            "/api/timetable/students/self/lessons/7/files/10",
+        ))
         .with_priority(1)
         .expect(5)
         .mount(&college.server)

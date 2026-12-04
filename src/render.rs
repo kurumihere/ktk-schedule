@@ -151,7 +151,11 @@ fn no_pairs_note(date: Option<NaiveDate>) -> &'static str {
 }
 
 pub fn no_pairs(date: NaiveDate) -> String {
-    format!("📅 {}\n\n{}", date.format("%d.%m.%Y"), no_pairs_note(Some(date)))
+    format!(
+        "📅 {}\n\n{}",
+        date.format("%d.%m.%Y"),
+        no_pairs_note(Some(date))
+    )
 }
 
 pub fn group_header(group: i64) -> String {

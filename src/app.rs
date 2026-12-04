@@ -346,8 +346,8 @@ impl App {
             Some(session) => Some(session.client.session_record().await),
             None => self.storage.session(id).await.ok().flatten(),
         };
-        if let Some(previous) = previous
-            .filter(|p| !p.session_id.is_empty() && except != Some(p.session_id.as_str()))
+        if let Some(previous) =
+            previous.filter(|p| !p.session_id.is_empty() && except != Some(p.session_id.as_str()))
         {
             self.revoke(id, &previous).await;
         }
@@ -993,8 +993,14 @@ impl App {
                     Ok(ids) => {
                         let task = stream::iter(ids.into_iter().map(|id| {
                             let app = &self;
-                            async move { if let Err(e) = app.notify_one(id, now.date_naive()).await { tracing::warn!(user_id = id, error = %e, "notification failed"); } }
-                        })).buffer_unordered(4).collect::<Vec<_>>();
+                            async move {
+                                if let Err(e) = app.notify_one(id, now.date_naive()).await {
+                                    tracing::warn!(user_id = id, error = %e, "notification failed");
+                                }
+                            }
+                        }))
+                        .buffer_unordered(4)
+                        .collect::<Vec<_>>();
                         tokio::select! { _ = self.cancel.cancelled() => break, _ = task => () }
                     }
                     Err(e) => tracing::error!(error = %e, "could not read notification recipients"),
