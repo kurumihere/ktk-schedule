@@ -48,14 +48,6 @@ pub enum VkAction {
         label: String,
         payload: String,
     },
-    Text {
-        label: String,
-        payload: Option<String>,
-    },
-    OpenLink {
-        label: String,
-        link: String,
-    },
 }
 
 /// Long poll access. The key reads the community's events: never log it.
@@ -81,8 +73,6 @@ pub struct LongPollUpdate {
     #[serde(rename = "type")]
     pub event_type: String,
     pub object: Value,
-    #[serde(default)]
-    pub group_id: i64,
 }
 
 #[derive(Deserialize, Debug)]
@@ -577,7 +567,6 @@ pub fn extract_callback_data(value: &Value) -> Option<String> {
 }
 
 pub async fn handle_message(app: &Arc<App>, vk: &Arc<VkClient>, msg: MessageObject) -> Result<()> {
-    // 1. Private chat first (AGENTS.md Golden Rule 1)
     if msg.peer_id != msg.from_id {
         let _ = vk
             .send_message(msg.peer_id, render::VK_PRIVATE_ONLY, None)
@@ -592,7 +581,6 @@ pub async fn handle_message(app: &Arc<App>, vk: &Arc<VkClient>, msg: MessageObje
     // VK buttons and people type words like "Начать": compare them case-insensitively.
     let word = text.to_lowercase();
 
-    // 2. Rate limiting
     if !app.allow(storage_id, command == "/login").await {
         let _ = vk
             .send_message(msg.peer_id, render::TOO_MANY_REQUESTS, None)
@@ -602,7 +590,6 @@ pub async fn handle_message(app: &Arc<App>, vk: &Arc<VkClient>, msg: MessageObje
 
     let _guard = app.lock_user(storage_id).await;
 
-    // Handle commands
     if command == "/start" || word == "начать" {
         vk.send_message(msg.peer_id, render::VK_HELP, None).await?;
         return Ok(());
@@ -715,7 +702,6 @@ pub async fn handle_message(app: &Arc<App>, vk: &Arc<VkClient>, msg: MessageObje
         return Ok(());
     }
 
-    // Default response: show help
     vk.send_message(msg.peer_id, render::VK_HELP, None).await?;
     Ok(())
 }
@@ -781,7 +767,6 @@ pub async fn handle_callback(
     vk: &Arc<VkClient>,
     event: MessageEventObject,
 ) -> Result<()> {
-    // 1. Private chat first
     if event.peer_id != event.user_id {
         let _ = vk
             .send_event_answer(
@@ -794,7 +779,6 @@ pub async fn handle_callback(
         return Ok(());
     }
 
-    // Acknowledge the event
     let _ = vk
         .send_event_answer(&event.event_id, event.user_id, event.peer_id, None)
         .await;
@@ -946,7 +930,6 @@ pub async fn handle_callback(
             view.screen = Screen::Schedule;
         }
         "schedule:download" => {
-            // Note: download files for VK
             vk.send_message(event.peer_id, render::VK_FILES, None)
                 .await?;
             return Ok(());

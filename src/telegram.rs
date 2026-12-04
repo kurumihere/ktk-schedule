@@ -390,12 +390,7 @@ fn private(message: &Message) -> bool {
 }
 /// The bot owner, in a private chat: statistics and broadcasts never surface in groups.
 fn owner(app: &App, message: &Message) -> bool {
-    app.config.owner_id > 0
-        && private(message)
-        && message
-            .from
-            .as_ref()
-            .is_some_and(|u| u.id.0 as i64 == app.config.owner_id)
+    app.config.owner_id > 0 && private(message) && message.chat.id.0 == app.config.owner_id
 }
 
 async fn account(app: &App, id: i64) -> Result<Option<Account>> {

@@ -16,10 +16,6 @@ pub struct ScheduleDay {
     pub call_preset: i64,
     pub date: String,
     #[serde(deserialize_with = "null_default")]
-    pub today: bool,
-    #[serde(deserialize_with = "null_default")]
-    pub max_pair: i64,
-    #[serde(deserialize_with = "null_default")]
     pub subjects: Vec<Subject>,
 }
 
@@ -54,10 +50,6 @@ pub struct Subject {
 #[serde(default, rename_all = "PascalCase")]
 pub struct ExtendedData {
     #[serde(deserialize_with = "null_default")]
-    pub academic_hour: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub discipline_full: String,
-    #[serde(deserialize_with = "null_default")]
     pub pair_type: i64,
     /// Digital platform: the lesson is in a virtual auditorium (distance learning).
     #[serde(default)]
@@ -70,10 +62,6 @@ pub struct ExtendedData {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct ExtraData {
-    #[serde(deserialize_with = "null_default")]
-    pub lecture_theme: String,
-    #[serde(deserialize_with = "null_default")]
-    pub lecture_homework: String,
     #[serde(deserialize_with = "null_default")]
     pub lecture_type: i64,
     #[serde(deserialize_with = "null_default")]
@@ -89,7 +77,6 @@ pub struct Homework {
     pub deadline: Option<String>,
     pub webinar: Option<String>,
     pub files: Vec<i64>,
-    pub lock_upload: Option<bool>,
 }
 
 pub fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
@@ -107,7 +94,6 @@ impl<'de> Deserialize<'de> for Homework {
             task: v["Task"].as_str().map(Into::into),
             deadline: v["Deadline"].as_str().map(Into::into),
             webinar: v["Webinar"].as_str().map(Into::into),
-            lock_upload: v["LockUpload"].as_bool(),
             files: attachment_ids(&v).map_err(serde::de::Error::custom)?,
         })
     }
@@ -250,8 +236,6 @@ pub fn parse_schedule(value: &Value) -> Result<Vec<ScheduleDay>> {
         }
         let mut day = ScheduleDay {
             date: date.into(),
-            today: d["Today"].as_bool().unwrap_or(false),
-            max_pair: wrapper["MaxPair"].as_i64().unwrap_or(0),
             ..Default::default()
         };
         if let Some(pairs) = d["Pairs"].as_array() {
@@ -566,26 +550,8 @@ pub enum Field<'a> {
     Number(i64),
 }
 
-impl<'a> From<&'a str> for Field<'a> {
-    fn from(value: &'a str) -> Self {
-        Self::Text(value)
-    }
-}
-
-impl<'a> From<&'a String> for Field<'a> {
-    fn from(value: &'a String) -> Self {
-        Self::Text(value)
-    }
-}
-
 /// Server function payload: `{ data: { field: value, ... } }` serialized as a seroval tree,
 /// framed the way the website's own client sends it.
-pub fn seroval_request(fields: &[(&str, &str)]) -> Value {
-    let fields: Vec<_> = fields.iter().map(|(k, v)| (*k, Field::Text(v))).collect();
-    seroval_fields(&fields)
-}
-
-/// `seroval_request` with typed values.
 pub fn seroval_fields(fields: &[(&str, Field)]) -> Value {
     let (keys, values): (Vec<_>, Vec<_>) = fields
         .iter()
@@ -901,10 +867,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
     }
 
     let mut schedule_days = Vec::with_capacity(days_raw.len());
-    let max_pair = root
-        .get("maxPairNumber")
-        .and_then(Value::as_i64)
-        .unwrap_or(9);
     for d in days_raw {
         let date = d.get("date").and_then(Value::as_str).unwrap_or_default();
         if date.is_empty() {
@@ -914,8 +876,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
         let mut day = ScheduleDay {
             call_preset,
             date: date.to_string(),
-            today: false,
-            max_pair,
             subjects: Vec::new(),
         };
         let parse_lesson =
@@ -928,11 +888,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                 if discipline.is_empty() {
                     return None;
                 }
-                let discipline_full = lesson
-                    .get("disciplineFullName")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
                 let auditorium_id = lesson
                     .get("auditoriumId")
                     .and_then(Value::as_i64)
@@ -957,10 +912,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                     .get("pairTypeId")
                     .and_then(Value::as_i64)
                     .unwrap_or(0);
-                let academic_hour = lesson
-                    .get("academicHours")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(2);
                 let sheet = lesson.get("journalId").and_then(Value::as_i64).unwrap_or(0);
                 let appraisal = lesson
                     .get("assessment")
@@ -984,8 +935,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                     mark,
                     call_preset,
                     extended_data: ExtendedData {
-                        academic_hour,
-                        discipline_full,
                         pair_type,
                         remote: remote_halls.contains(&auditorium_id),
                         has_homework: lesson
@@ -994,8 +943,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                             .unwrap_or(false),
                     },
                     extra_data: ExtraData {
-                        lecture_theme: String::new(),
-                        lecture_homework: String::new(),
                         lecture_type: pair_type,
                         sheet,
                         homework: Homework::default(),
@@ -1307,13 +1254,5 @@ impl PlatformUser {
         } else {
             Self::Telegram(id)
         }
-    }
-
-    pub fn is_vk(self) -> bool {
-        matches!(self, Self::Vk(_))
-    }
-
-    pub fn is_telegram(self) -> bool {
-        matches!(self, Self::Telegram(_))
     }
 }

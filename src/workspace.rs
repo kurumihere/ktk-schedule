@@ -252,9 +252,9 @@ pub const DEFAULT_DIGITAL_STUDENT_HOMEWORK: &str =
     "/_serverFn/6856a131ea327da0ae2769d0e8b9950bce030194dda15acd331dd5ad2c273f38";
 pub const DEFAULT_DIGITAL_STUDENT_WEBINAR: &str =
     "/_serverFn/b218948fba15961755e1cf6c0742e352d8709719e99ac7bd3e06315787e13650";
-pub const DEFAULT_DIGITAL_GROUP_HOMEWORK: &str =
+const DEFAULT_DIGITAL_GROUP_HOMEWORK: &str =
     "/_serverFn/c45239ec7e4dc5b1d502259920ddafa06eec8ce3391ba127bd60b4e86e07c60b";
-pub const DEFAULT_DIGITAL_GROUP_WEBINAR: &str =
+const DEFAULT_DIGITAL_GROUP_WEBINAR: &str =
     "/_serverFn/b45e772e2c78dafc8e71009e176b018dc30498e626381ce78c54098424cb9335";
 /// At most this many task/webinar requests per digital week.
 const MAX_LESSON_EXTRAS: usize = 40;
@@ -348,11 +348,7 @@ impl Candidates {
                 .map(|i| after_idx + i)
                 .unwrap_or(next_fn);
 
-            let snippet = if start <= end {
-                &text[start..end]
-            } else {
-                &text[idx..after_idx]
-            };
+            let snippet = &text[start..end];
 
             if snippet.contains("collegeId") || snippet.contains("fingerprint") {
                 if self.digital_sign_in.is_none() {
@@ -1266,7 +1262,6 @@ impl Workspace {
             deadline: text("deadline"),
             webinar: None,
             files,
-            lock_upload: None,
         }))
     }
 

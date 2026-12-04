@@ -267,7 +267,7 @@ fn seroval_strings_round_trip_like_the_website_escapes_them() {
     assert_eq!(seroval_escape("<b>\"x\""), r#"\x3Cb>\"x\""#);
     // deserializeString leaves unknown sequences alone.
     assert_eq!(seroval_unescape(r"a\qb\x3Cc"), r"a\qb<c");
-    let request = seroval_request(&[("password", "a\"<b")]);
+    let request = seroval_fields(&[("password", Field::Text("a\"<b"))]);
     assert_eq!(
         decode_seroval(&request).unwrap()["data"]["password"],
         "a\"<b"

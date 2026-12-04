@@ -307,77 +307,50 @@ fn vk_schedule_keyboard_strictly_obeys_vk_limits() {
                 for row in &kb.buttons {
                     assert!(row.len() <= 5, "buttons per row exceeded: {}", row.len());
                     for btn in row {
-                        if let vk::VkAction::Callback { ref label, .. } = btn.action {
-                            assert!(
-                                label.chars().count() <= 40,
-                                "label exceeds 40 characters: '{label}'"
-                            );
-                        }
+                        let vk::VkAction::Callback { ref label, .. } = btn.action;
+                        assert!(
+                            label.chars().count() <= 40,
+                            "label exceeds 40 characters: '{label}'"
+                        );
                     }
                 }
                 if foreign_group.is_none() {
                     let last_btn = kb.buttons.last().unwrap().first().unwrap();
-                    if let vk::VkAction::Callback {
+                    let vk::VkAction::Callback {
                         ref label,
                         ref payload,
-                    } = last_btn.action
-                    {
-                        assert_eq!(label, "Меню");
-                        assert_eq!(payload, "{\"data\":\"schedule:subgroup:menu\"}");
-                    }
+                    } = last_btn.action;
+                    assert_eq!(label, "Меню");
+                    assert_eq!(payload, "{\"data\":\"schedule:subgroup:menu\"}");
                 }
             }
         }
     }
 
-    // Test week keyboard limits
-    let week_kb = vk::week_keyboard_vk(&view, tz).unwrap();
-    assert!(week_kb.inline);
-    assert!(
-        week_kb.buttons.len() <= 6,
-        "week rows exceeded: {}",
-        week_kb.buttons.len()
-    );
-    let total_week: usize = week_kb.buttons.iter().map(|r| r.len()).sum();
-    assert!(
-        total_week <= 10,
-        "week total buttons exceeded: {total_week}"
-    );
-    for row in &week_kb.buttons {
-        for btn in row {
-            if let vk::VkAction::Callback { ref label, .. } = btn.action {
+    let assert_vk_limits = |kb: &vk::VkKeyboard, kind: &str| {
+        assert!(kb.inline);
+        assert!(
+            kb.buttons.len() <= 6,
+            "{kind} rows exceeded: {}",
+            kb.buttons.len()
+        );
+        let total: usize = kb.buttons.iter().map(|r| r.len()).sum();
+        assert!(total <= 10, "{kind} total buttons exceeded: {total}");
+        for row in &kb.buttons {
+            for btn in row {
+                let vk::VkAction::Callback { ref label, .. } = btn.action;
                 assert!(
                     label.chars().count() <= 40,
-                    "week label exceeds 40 characters: '{label}'"
+                    "{kind} label exceeds 40 characters: '{label}'"
                 );
             }
         }
-    }
+    };
 
-    // Test subgroup keyboard limits
+    assert_vk_limits(&vk::week_keyboard_vk(&view, tz).unwrap(), "week");
+
     for teacher in [false, true] {
-        let sub_kb = vk::subgroup_keyboard_vk(&view, teacher);
-        assert!(sub_kb.inline);
-        assert!(
-            sub_kb.buttons.len() <= 6,
-            "subgroup rows exceeded: {}",
-            sub_kb.buttons.len()
-        );
-        let total_sub: usize = sub_kb.buttons.iter().map(|r| r.len()).sum();
-        assert!(
-            total_sub <= 10,
-            "subgroup total buttons exceeded: {total_sub}"
-        );
-        for row in &sub_kb.buttons {
-            for btn in row {
-                if let vk::VkAction::Callback { ref label, .. } = btn.action {
-                    assert!(
-                        label.chars().count() <= 40,
-                        "subgroup label exceeds 40 characters: '{label}'"
-                    );
-                }
-            }
-        }
+        assert_vk_limits(&vk::subgroup_keyboard_vk(&view, teacher), "subgroup");
     }
 }
 
@@ -425,12 +398,9 @@ fn vk_schedule_keyboard_refreshes_today_and_hides_days_without_pairs() {
             .iter()
             .map(|row| {
                 row.iter()
-                    .map(|btn| match &btn.action {
-                        vk::VkAction::Callback { payload, .. } => {
-                            vk::extract_callback_data(&serde_json::from_str(payload).unwrap())
-                                .unwrap()
-                        }
-                        _ => String::new(),
+                    .map(|btn| {
+                        let vk::VkAction::Callback { payload, .. } = &btn.action;
+                        vk::extract_callback_data(&serde_json::from_str(payload).unwrap()).unwrap()
                     })
                     .collect()
             })
