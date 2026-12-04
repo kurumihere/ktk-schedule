@@ -1,5 +1,5 @@
 use crate::model::*;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use futures::{StreamExt, stream};
 use regex::Regex;
 use reqwest::{
@@ -7,8 +7,7 @@ use reqwest::{
     cookie::{CookieStore, Jar},
     header::{HeaderMap, HeaderValue},
 };
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
@@ -25,7 +24,6 @@ use tokio::{
 const JSON_LIMIT: usize = 4 * 1024 * 1024;
 pub const FILE_LIMIT: usize = 50 * 1024 * 1024;
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
-const DIGITAL_HOST: &str = "ktk.education-system.ru";
 /// Discovery caps: pages may reference many scripts, the bot fetches a bounded number.
 const MAX_SCRIPTS: usize = 64;
 const MAX_CANDIDATES: usize = 128;
@@ -81,31 +79,11 @@ fn server_error(value: &Value) -> Option<anyhow::Error> {
     Some(ApiError(auth.then_some(StatusCode::UNAUTHORIZED)).into())
 }
 
-/// Which website the bot talks to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Platform {
-    /// workspace.ktk-45.ru: REST endpoints found in the JavaScript bundles.
-    Legacy,
-    /// ktk.education-system.ru: TanStack Start server functions speaking seroval.
-    Digital,
-}
-
-impl Platform {
-    pub fn detect(base: &Url) -> Self {
-        if base.host_str() == Some(DIGITAL_HOST) {
-            Self::Digital
-        } else {
-            Self::Legacy
-        }
-    }
-}
-
 /// What every session of one bot shares: the site, the request budget and what discovery
 /// learned about the site's current deployment.
 #[derive(Clone)]
 pub struct Site {
     pub base: Url,
-    pub platform: Platform,
     pub device: String,
     pub permits: Arc<Semaphore>,
     discovery: Arc<Mutex<Discovery>>,
@@ -114,7 +92,6 @@ pub struct Site {
 impl Site {
     pub fn new(base: Url, device: impl Into<String>, permits: Arc<Semaphore>) -> Self {
         Self {
-            platform: Platform::detect(&base),
             base,
             device: device.into(),
             permits,
@@ -135,13 +112,6 @@ struct Discovery {
 struct Endpoints {
     personal: String,
     group: String,
-    halls: String,
-    calls: String,
-    types: String,
-    absence: String,
-    file_hash: String,
-    homework_hash: String,
-    branch: String,
     sign_in: String,
     logout: String,
     student_homework: String,
@@ -187,6 +157,13 @@ impl ServerFn {
         }
     }
 
+    fn can_rediscover(self) -> bool {
+        matches!(
+            self,
+            Self::SignIn | Self::Student | Self::Teacher | Self::Group | Self::Logout
+        )
+    }
+
     fn discovered(self, candidates: &Candidates) -> Option<&String> {
         match self {
             Self::SignIn => candidates.digital_sign_in.as_ref(),
@@ -218,17 +195,6 @@ impl ServerFn {
 
 #[derive(Clone, Default)]
 pub struct Candidates {
-    pub info: Vec<String>,
-    pub schedules: Vec<String>,
-    pub personal_schedules: Vec<String>,
-    pub group_schedules: Vec<String>,
-    pub teacher_schedules: Vec<String>,
-    pub halls: Vec<String>,
-    pub calls: Vec<String>,
-    pub types: Vec<String>,
-    pub files: Vec<String>,
-    pub homework: Vec<String>,
-    pub branches: Vec<String>,
     pub digital_sign_in: Option<String>,
     pub digital_student_schedule: Option<String>,
     pub digital_teacher_schedule: Option<String>,
@@ -261,66 +227,13 @@ const MAX_LESSON_EXTRAS: usize = 40;
 
 static SERVER_FN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"/_serverFn/([0-9a-fA-F]{32,64})"#).unwrap());
-
-static API: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"/v[0-9]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+").unwrap());
 static SCRIPTS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"["']([^"']+\.js(?:\?[^"']*)?)["']"#).unwrap());
 static SCRIPT_SRC: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?is)<script[^>]+src=["']([^"']+)["']"#).unwrap());
-static FILE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"/v[0-9]+/[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)/(?:user-file|id|open|can-view)(?:[?"'/\s]|$)"#,
-    )
-    .unwrap()
-});
-static HOMEWORK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"/v[0-9]+/[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)/homework/check").unwrap()
-});
-// The page names these loaders explicitly; use that meaning before probing APIs.
-static SCHEDULE_LOADER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"this\.load(My|Group|Teacher)\s*=\s*\(\)\s*=>\s*\{[^;]{0,240}?uri\s*:\s*["'](/v[0-9]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+)["']"#).unwrap()
-});
-static BRANCH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?:Branch%3[Dd]|[?&]Branch=|Branch["']?\s*[:=]\s*["'])([A-Za-z0-9_-]+)"#).unwrap()
-});
-
-fn unique(list: &mut Vec<String>, value: &str) {
-    if !value.is_empty() && list.len() < MAX_CANDIDATES && !list.iter().any(|s| s == value) {
-        list.push(value.into());
-    }
-}
 
 impl Candidates {
     pub fn add(&mut self, text: &str) {
-        for c in SCHEDULE_LOADER.captures_iter(text) {
-            let dest = match &c[1] {
-                "My" => &mut self.personal_schedules,
-                "Group" => &mut self.group_schedules,
-                _ => &mut self.teacher_schedules,
-            };
-            unique(dest, &c[2]);
-        }
-        for p in API.find_iter(text).map(|m| m.as_str()) {
-            let dest = match p.rsplit('/').next().unwrap_or_default() {
-                "info" => &mut self.info,
-                "lecture-hall" => &mut self.halls,
-                "call-preset" => &mut self.calls,
-                "pair-type" => &mut self.types,
-                "id" | "open" | "can-view" | "user-file" | "homework" => continue,
-                _ => &mut self.schedules,
-            };
-            unique(dest, p);
-        }
-        for (pattern, dest) in [
-            (&*FILE, &mut self.files),
-            (&*HOMEWORK, &mut self.homework),
-            (&*BRANCH, &mut self.branches),
-        ] {
-            for captures in pattern.captures_iter(text) {
-                unique(dest, &captures[1]);
-            }
-        }
         for m in SERVER_FN.find_iter(text) {
             let path = m.as_str();
             let idx = m.start();
@@ -448,12 +361,10 @@ pub struct Workspace {
     http: HttpClient,
     jar: Arc<Jar>,
     base: Url,
-    platform: Platform,
     permits: Arc<Semaphore>,
     discovery: Arc<Mutex<Discovery>>,
     discovery_seen: AtomicU64,
     endpoints: RwLock<Endpoints>,
-    refresh_lock: Mutex<()>,
     /// Halls, presets and pair types accumulated from every digital week this session read.
     digital_refs: RwLock<Arc<ReferenceData>>,
     /// Task files seen in digital weeks: their names and where to download them.
@@ -471,12 +382,10 @@ impl Workspace {
             http: http_client(&site.base, jar.clone())?,
             jar,
             base: site.base.clone(),
-            platform: site.platform,
             permits: site.permits.clone(),
             discovery: site.discovery.clone(),
             discovery_seen: AtomicU64::new(0),
             endpoints: RwLock::default(),
-            refresh_lock: Mutex::new(()),
             digital_refs: RwLock::default(),
             digital_files: std::sync::Mutex::default(),
             subgroup: String::new(),
@@ -489,10 +398,7 @@ impl Workspace {
 
     pub async fn login(site: &Site, login: &str, password: &str) -> Result<Self> {
         let mut this = Self::new(site, Arc::new(Jar::default()))?;
-        match site.platform {
-            Platform::Digital => this.digital_login(&site.device, login, password).await?,
-            Platform::Legacy => this.legacy_login(&site.device, login, password).await?,
-        }
+        this.digital_login(&site.device, login, password).await?;
         Ok(this)
     }
 
@@ -535,67 +441,6 @@ impl Workspace {
             self.group = 0;
         }
         self.branch = user["branch"].as_str().unwrap_or_default().into();
-        self.endpoints.get_mut().branch = self.branch.clone();
-        Ok(())
-    }
-
-    async fn legacy_login(&mut self, device: &str, login: &str, password: &str) -> Result<()> {
-        let url = self.base.join("/sign-in")?;
-        let credentials = json!({"Login": login, "Password": password, "Device": device});
-        let (response, permit) = self
-            .send(
-                || {
-                    self.http
-                        .post(url.clone())
-                        .header("Origin", self.base.origin().ascii_serialization())
-                        .header("Referer", self.base.as_str())
-                        .json(&credentials)
-                },
-                false,
-            )
-            .await?;
-        if matches!(
-            response.status(),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
-        ) {
-            return Err(CredentialsRejected(response.status().to_string()).into());
-        }
-        ensure_status(&response)?;
-        let body = read_body(response, JSON_LIMIT).await?;
-        drop(permit);
-        if let Ok(value) = serde_json::from_slice::<Value>(&body) {
-            self.subgroup = find_subgroup(&value).unwrap_or_default().into();
-            self.group = find_group(&value).unwrap_or(0);
-        }
-        let candidates = self.discover(false).await?;
-        let mut info_paths = candidates.info.clone();
-        for path in candidates.schedules.iter().chain(candidates.calls.iter()) {
-            unique(&mut info_paths, &sibling(path, "info"));
-        }
-        let mut info = None;
-        for path in info_paths {
-            if let Ok(value) = self.get_json::<Value>(&path, &[]).await
-                && value["IsStudent"].is_boolean()
-            {
-                info = Some(value);
-                break;
-            }
-        }
-        let info = info.context("could not determine workspace account type")?;
-        if let Some(group) = find_group(&info) {
-            self.group = group;
-        }
-        if let Some(subgroup) = find_subgroup(&info) {
-            self.subgroup = subgroup.into();
-        }
-        self.branch = info["Branch"].as_str().unwrap_or_default().into();
-        if info["IsStudent"] == false {
-            self.teacher = info["Hash"]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .unwrap_or("teacher")
-                .into();
-        }
         Ok(())
     }
 
@@ -615,16 +460,11 @@ impl Workspace {
             "saved session has no usable cookie"
         );
         let mut this = Self::new(site, jar)?;
-        // Digital function ids are worth keeping; legacy endpoints are probed per session
-        // (halls, presets, file hashes), so a restored legacy session discovers them again.
-        if site.platform == Platform::Digital {
-            *this.endpoints.get_mut() = Endpoints {
-                personal: record.personal_endpoint.clone(),
-                group: record.group_endpoint.clone(),
-                branch: record.branch.clone(),
-                ..Default::default()
-            };
-        }
+        *this.endpoints.get_mut() = Endpoints {
+            personal: record.personal_endpoint.clone(),
+            group: record.group_endpoint.clone(),
+            ..Default::default()
+        };
         this.subgroup = record.subgroup.clone();
         this.group = record.group;
         this.teacher = record.teacher.clone();
@@ -655,13 +495,9 @@ impl Workspace {
             .unwrap_or_default()
     }
 
-    pub fn platform(&self) -> Platform {
-        self.platform
-    }
-
     /// End the session on the site, so it does not linger in the account's session list.
     pub async fn revoke_session(&self) -> Result<()> {
-        if self.platform != Platform::Digital || self.session_id.is_empty() {
+        if self.session_id.is_empty() {
             return Ok(());
         }
         let result = self
@@ -782,18 +618,6 @@ impl Workspace {
         Ok(String::from_utf8(self.request(url, JSON_LIMIT).await?)?)
     }
 
-    async fn get_json<T: DeserializeOwned>(
-        &self,
-        path: &str,
-        query: &[(&str, String)],
-    ) -> Result<T> {
-        let mut url = self.endpoint_url(path)?;
-        url.query_pairs_mut()
-            .extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
-        let bytes = self.request(url, JSON_LIMIT).await?;
-        serde_json::from_slice(&bytes).map_err(|_| ApiError(None).into())
-    }
-
     /// One server function request, framed like the website's own client does it.
     async fn call_once(
         &self,
@@ -854,7 +678,7 @@ impl Workspace {
             slot.clone()
         };
         let error = match self.call_once(function, &path, fields).await {
-            Err(error) if rediscover(&error) => error,
+            Err(error) if rediscover(&error) && function.can_rediscover() => error,
             result => return result,
         };
         let Ok(candidates) = self.discover(true).await else {
@@ -872,201 +696,8 @@ impl Workspace {
         self.call_once(function, &found, fields).await
     }
 
-    async fn raw_schedule(
-        &self,
-        path: &str,
-        group: i64,
-        teacher: &str,
-        week: Week,
-    ) -> Result<(Vec<ScheduleDay>, bool)> {
-        let mut query = vec![
-            (
-                "Group",
-                if teacher.is_empty() {
-                    group.to_string()
-                } else {
-                    String::new()
-                },
-            ),
-            ("Teacher", teacher.into()),
-            ("Week", week.millis.to_string()),
-        ];
-        if !teacher.is_empty() {
-            query.push(("Year", week.academic_year().to_string()));
-        }
-        let value: Value = self.get_json(path, &query).await?;
-        let has_grades = has_grade_fields(&value);
-        let days = parse_schedule(&value).map_err(|_| ApiError(None))?;
-        Ok((days, has_grades))
-    }
-
-    pub async fn refresh(&self, group: i64, week: Week, force: bool) -> Result<()> {
-        let _guard = self.refresh_lock.lock().await;
-        if !force && !self.endpoints.read().await.personal.is_empty() {
-            return Ok(());
-        }
-        let candidates = self.discover(force).await?;
-        let preferred = if self.teacher.is_empty() {
-            &candidates.personal_schedules
-        } else {
-            &candidates.teacher_schedules
-        };
-        let paths: Vec<_> = if !preferred.is_empty() && !candidates.group_schedules.is_empty() {
-            preferred
-                .iter()
-                .chain(&candidates.group_schedules)
-                .collect()
-        } else {
-            candidates.schedules.iter().collect()
-        };
-        let results = stream::iter(paths.into_iter().map(|path| {
-            let known_group = candidates.group_schedules.contains(path);
-            let known_personal = preferred.contains(path);
-            async move {
-                let (days, grades) = self
-                    .raw_schedule(path, group, &self.teacher, week)
-                    .await
-                    .ok()?;
-                let count = days.iter().map(|d| d.subjects.len()).sum::<usize>();
-                let mut group_aware = known_group;
-                if self.teacher.is_empty() && !known_group && !known_personal {
-                    for other in [group.saturating_sub(1), group.saturating_add(1)] {
-                        if other <= 0 {
-                            continue;
-                        }
-                        if let Ok((other_days, _)) = self.raw_schedule(path, other, "", week).await
-                            && other_days.iter().any(|d| !d.subjects.is_empty())
-                            && lesson_fingerprint(&other_days) != lesson_fingerprint(&days)
-                        {
-                            group_aware = true;
-                            break;
-                        }
-                    }
-                }
-                Some((path.clone(), grades, count, group_aware))
-            }
-        }))
-        .boxed()
-        .buffered(4)
-        .filter_map(|r| async { r })
-        .collect::<Vec<_>>()
-        .await;
-        let personal = results
-            .iter()
-            .filter(|r| preferred.contains(&r.0))
-            .max_by_key(|r| (r.1, r.2))
-            .or_else(|| results.iter().filter(|r| !r.3).max_by_key(|r| (r.1, r.2)))
-            .or_else(|| results.iter().max_by_key(|r| r.2));
-        let personal = personal.context("schedule endpoint not found")?.0.clone();
-        let mut group_path = results
-            .iter()
-            .filter(|r| r.3)
-            .max_by_key(|r| r.2)
-            .map(|r| r.0.clone())
-            .unwrap_or_default();
-        if !self.teacher.is_empty() {
-            let group_candidates = if candidates.group_schedules.is_empty() {
-                &candidates.schedules
-            } else {
-                &candidates.group_schedules
-            };
-            let groups = stream::iter(group_candidates.iter().map(|path| {
-                let known_group = candidates.group_schedules.contains(path);
-                async move {
-                    let (days, _) = self.raw_schedule(path, group, "", week).await.ok()?;
-                    if known_group {
-                        return Some((
-                            path.clone(),
-                            days.iter().map(|d| d.subjects.len()).sum::<usize>(),
-                        ));
-                    }
-                    for other in [group.saturating_sub(1), group.saturating_add(1)] {
-                        if other <= 0 {
-                            continue;
-                        }
-                        if let Ok((other_days, _)) = self.raw_schedule(path, other, "", week).await
-                            && other_days.iter().any(|d| !d.subjects.is_empty())
-                            && lesson_fingerprint(&other_days) != lesson_fingerprint(&days)
-                        {
-                            return Some((
-                                path.clone(),
-                                days.iter().map(|d| d.subjects.len()).sum::<usize>(),
-                            ));
-                        }
-                    }
-                    None
-                }
-            }))
-            .boxed()
-            .buffered(4)
-            .filter_map(|r| async { r })
-            .collect::<Vec<_>>()
-            .await;
-            group_path = groups
-                .into_iter()
-                .max_by_key(|(_, count)| *count)
-                .map(|(path, _)| path)
-                .unwrap_or_default();
-        }
-        let calls = self
-            .first_valid::<Vec<Preset>>(&candidates.calls)
-            .await
-            .unwrap_or_else(|| sibling(&personal, "call-preset"));
-        let types = self
-            .first_valid::<Vec<PairType>>(&candidates.types)
-            .await
-            .unwrap_or_default();
-        let branch = if self.branch.is_empty() {
-            candidates.branches.first().cloned().unwrap_or_default()
-        } else {
-            self.branch.clone()
-        };
-        let mut halls = String::new();
-        for path in &candidates.halls {
-            if let Ok(v) = self
-                .get_json::<Value>(path, &[("Branch", branch.clone())])
-                .await
-                && v["LectureHalls"].is_object()
-            {
-                halls = path.clone();
-                break;
-            }
-        }
-        let parts: Vec<_> = personal.trim_matches('/').split('/').collect();
-        let absence = if parts.len() >= 2 {
-            format!("/{}/{}/absence/mark", parts[0], parts[1])
-        } else {
-            String::new()
-        };
-        *self.endpoints.write().await = Endpoints {
-            personal,
-            group: group_path,
-            halls,
-            calls,
-            types,
-            absence,
-            branch,
-            file_hash: candidates.files.first().cloned().unwrap_or_default(),
-            homework_hash: candidates.homework.first().cloned().unwrap_or_default(),
-            ..Endpoints::default()
-        };
-        Ok(())
-    }
-
-    async fn first_valid<T: DeserializeOwned>(&self, paths: &[String]) -> Option<String> {
-        for path in paths {
-            if self.get_json::<T>(path, &[]).await.is_ok() {
-                return Some(path.clone());
-            }
-        }
-        None
-    }
-
     pub async fn schedule(&self, group: i64, week: Week, scope: &str) -> Result<Vec<ScheduleDay>> {
-        match self.platform {
-            Platform::Digital => self.digital_schedule(group, week, scope).await,
-            Platform::Legacy => self.legacy_schedule(group, week, scope).await,
-        }
+        self.digital_schedule(group, week, scope).await
     }
 
     async fn digital_schedule(
@@ -1296,50 +927,15 @@ impl Workspace {
             .cloned()
     }
 
-    async fn legacy_schedule(
-        &self,
-        group: i64,
-        week: Week,
-        scope: &str,
-    ) -> Result<Vec<ScheduleDay>> {
-        self.refresh(self.group.max(group), week, false).await?;
-        for attempt in 0..2 {
-            let e = self.endpoints.read().await.clone();
-            let is_group = scope.starts_with("group:");
-            // Never substitute a personal endpoint when the user asks for another group.
-            let path = if is_group { &e.group } else { &e.personal };
-            ensure!(!path.is_empty(), "group schedule endpoint not found");
-            let teacher = if scope.starts_with("teacher:") {
-                self.teacher.as_str()
-            } else {
-                ""
-            };
-            match self.raw_schedule(path, group, teacher, week).await {
-                Ok((days, _)) => return Ok(days),
-                Err(e) if attempt == 0 && rediscover(&e) => {
-                    self.refresh(self.group.max(group), week, true).await?
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        bail!("schedule unavailable")
-    }
-
-    /// Reference data for rendering. Digital weeks carry their own references, accumulated
-    /// in memory; the legacy site serves them from four endpoints.
+    /// Reference data for rendering, accumulated in memory from digital weeks.
     pub async fn references(&self) -> Arc<ReferenceData> {
-        match self.platform {
-            Platform::Digital => self.digital_refs.read().await.clone(),
-            Platform::Legacy => Arc::new(self.legacy_references().await),
-        }
+        self.digital_refs.read().await.clone()
     }
 
-    /// Start a digital session with the last persisted references, so cached weeks keep their
+    /// Start a session with the last persisted references, so cached weeks keep their
     /// hall names and lesson times even before this session fetched anything.
     pub async fn seed_references(&self, refs: ReferenceData) {
-        if self.platform == Platform::Digital {
-            self.absorb_references(refs).await;
-        }
+        self.absorb_references(refs).await;
     }
 
     async fn absorb_references(&self, refs: ReferenceData) {
@@ -1350,143 +946,36 @@ impl Workspace {
         }
     }
 
-    async fn legacy_references(&self) -> ReferenceData {
-        let e = self.endpoints.read().await.clone();
-        let branch_query = [("Branch", e.branch.clone())];
-        let (halls, calls, types, absence) = tokio::join!(
-            self.get_json::<Value>(&e.halls, &branch_query),
-            self.get_json::<Vec<Preset>>(&e.calls, &[]),
-            self.get_json::<Vec<PairType>>(&e.types, &[]),
-            self.get_json::<Vec<Absence>>(&e.absence, &[])
-        );
-        let mut refs = ReferenceData::default();
-        if let Ok(value) = halls
-            && let Some(map) = value["LectureHalls"].as_object()
-        {
-            for list in map.values() {
-                if let Ok(halls) = serde_json::from_value::<Vec<Hall>>(list.clone()) {
-                    for h in halls {
-                        refs.halls.insert(h.id, h);
-                    }
-                }
-            }
-        }
-        if let Ok(presets) = calls {
-            refs.presets = presets.into_iter().map(|p| (p.id, p)).collect();
-        }
-        if let Ok(types) = types {
-            refs.types = types.into_iter().map(|p| (p.id, p)).collect();
-        }
-        if let Ok(marks) = absence {
-            refs.absence = marks.into_iter().map(|p| (p.digit, p.caption)).collect();
-        }
-        refs
-    }
-
-    async fn auxiliary<T: DeserializeOwned>(
-        &self,
-        homework: bool,
-        suffix: &str,
-        query: &[(&str, String)],
-    ) -> Result<T> {
-        ensure!(
-            self.platform == Platform::Legacy,
-            "legacy file endpoint unavailable on digital environment"
-        );
-        for attempt in 0..2 {
-            let e = self.endpoints.read().await.clone();
-            let hash = if homework {
-                &e.homework_hash
-            } else {
-                &e.file_hash
-            };
-            let parts: Vec<_> = e.personal.trim_matches('/').split('/').collect();
-            if !hash.is_empty() && parts.len() >= 2 {
-                let path = format!("/{}/{}/{hash}/{suffix}", parts[0], parts[1]);
-                match self.get_json(&path, query).await {
-                    Ok(result) => return Ok(result),
-                    Err(err) if attempt == 0 && rediscover(&err) => (),
-                    Err(err) => return Err(err),
-                }
-            }
-            let c = self.discover(attempt == 0).await?;
-            let mut e = self.endpoints.write().await;
-            e.file_hash = c.files.first().cloned().unwrap_or_default();
-            e.homework_hash = c.homework.first().cloned().unwrap_or_default();
-        }
-        bail!("file endpoint unavailable")
-    }
-
     pub async fn document(&self, id: i64) -> Result<Document> {
-        if self.platform == Platform::Digital {
-            let file = self
-                .digital_file(id)
-                .context("file was not listed by this session")?;
-            return Ok(Document {
-                id,
-                caption: file_name(&file.caption, &file.extension, id),
-                icon: file.extension,
-            });
-        }
-        let mut doc: Document = self
-            .auxiliary(false, "id", &[("ID", id.to_string())])
-            .await?;
-        if doc.id == 0 {
-            doc.id = id;
-        }
-        ensure!(doc.id == id, "document ID mismatch");
-        if doc.caption.is_empty() {
-            doc.caption = format!("file_{id}");
-        }
-        Ok(doc)
-    }
-
-    pub async fn submission(&self, sheet: i64) -> Result<i64> {
-        if self.platform == Platform::Digital {
-            return Ok(0);
-        }
-        let v: Value = self
-            .auxiliary(true, "homework/check", &[("JournalID", sheet.to_string())])
-            .await?;
-        Ok(attachment_ids(&v)?.first().copied().unwrap_or(0))
+        let file = self
+            .digital_file(id)
+            .context("file was not listed by this session")?;
+        Ok(Document {
+            id,
+            caption: file_name(&file.caption, &file.extension, id),
+            icon: file.extension,
+        })
     }
 
     pub async fn download(&self, id: i64) -> Result<(tempfile::TempPath, String)> {
-        if self.platform == Platform::Digital {
-            let file = self
-                .digital_file(id)
-                .context("file was not listed by this session")?;
-            let path = match &file.group {
-                Some(group) => format!(
-                    "/api/timetable/groups/{group}/lessons/{}/files/{id}",
-                    file.journal
-                ),
-                None => format!(
-                    "/api/timetable/students/self/lessons/{}/files/{id}",
-                    file.journal
-                ),
-            };
-            let mut url = self.base.join(&path)?;
-            url.query_pairs_mut()
-                .append_pair("weekStart", &file.week_start);
-            return self
-                .fetch_file(url, file_name(&file.caption, &file.extension, id))
-                .await;
-        }
-        let value: Value = self
-            .auxiliary(false, "open", &[("ID", id.to_string())])
-            .await?;
-        let link = value["Link"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .context("file has no download link")?;
-        let url = self.base.join(link)?;
-        let caption = value["Caption"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(Into::into)
-            .unwrap_or_else(|| format!("file_{id}"));
-        self.fetch_file(url, caption).await
+        let file = self
+            .digital_file(id)
+            .context("file was not listed by this session")?;
+        let path = match &file.group {
+            Some(group) => format!(
+                "/api/timetable/groups/{group}/lessons/{}/files/{id}",
+                file.journal
+            ),
+            None => format!(
+                "/api/timetable/students/self/lessons/{}/files/{id}",
+                file.journal
+            ),
+        };
+        let mut url = self.base.join(&path)?;
+        url.query_pairs_mut()
+            .append_pair("weekStart", &file.week_start);
+        self.fetch_file(url, file_name(&file.caption, &file.extension, id))
+            .await
     }
 
     /// Stream a file of the site's origin into a temporary file, within `FILE_LIMIT`.
@@ -1583,58 +1072,7 @@ async fn read_body(response: Response, limit: usize) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
-fn sibling(path: &str, name: &str) -> String {
-    path.rsplit_once('/')
-        .map(|(p, _)| format!("{p}/{name}"))
-        .unwrap_or_default()
-}
-fn has_grade_fields(value: &Value) -> bool {
-    match value {
-        Value::Object(map) => {
-            map.contains_key("Appraisal")
-                || map.contains_key("Mark")
-                || map.values().any(has_grade_fields)
-        }
-        Value::Array(values) => values.iter().any(has_grade_fields),
-        _ => false,
-    }
-}
-fn lesson_fingerprint(days: &[ScheduleDay]) -> Vec<(String, i64, String, String, i64, String)> {
-    let mut result: Vec<_> = days
-        .iter()
-        .flat_map(|d| {
-            d.subjects.iter().map(|s| {
-                (
-                    d.date.clone(),
-                    s.pair,
-                    s.discipline.clone(),
-                    s.teacher.clone(),
-                    s.lecture_hall,
-                    s.subgroup.clone(),
-                )
-            })
-        })
-        .collect();
-    result.sort();
-    result
-}
-pub fn find_group(value: &Value) -> Option<i64> {
-    match value {
-        Value::Object(map) => map
-            .iter()
-            .filter(|(k, _)| {
-                matches!(
-                    k.to_lowercase().replace('_', "").as_str(),
-                    "group" | "groupid"
-                )
-            })
-            .find_map(|(_, v)| positive_id(v))
-            .or_else(|| map.values().find_map(find_group)),
-        Value::Array(values) => values.iter().find_map(find_group),
-        _ => None,
-    }
-}
-pub fn find_subgroup(value: &Value) -> Option<&'static str> {
+fn find_subgroup(value: &Value) -> Option<&'static str> {
     match value {
         Value::Object(map) => map
             .iter()

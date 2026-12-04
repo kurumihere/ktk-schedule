@@ -104,26 +104,8 @@ async fn replay_captured_workspace_without_contacting_college() -> anyhow::Resul
         millis: week,
     };
     let candidates = client.discover(false).await?;
-    assert!(!candidates.personal_schedules.is_empty());
-    assert!(!candidates.group_schedules.is_empty());
-    // Partial captures may lack group/teacher timetables (the browser never
-    // opened them); answer those from the captured personal schedule so that
-    // discovery is still verified end to end.
-    if let Some(body) = schedule_body {
-        let week_param = week.millis.to_string();
-        for endpoint in candidates
-            .group_schedules
-            .iter()
-            .chain(&candidates.teacher_schedules)
-        {
-            Mock::given(method("GET"))
-                .and(path(endpoint.as_str()))
-                .and(query_param("Week", week_param.clone()))
-                .respond_with(ResponseTemplate::new(200).set_body_bytes(body.clone()))
-                .mount(&server)
-                .await;
-        }
-    }
+    assert!(candidates.digital_student_schedule.is_some());
+    let _ = schedule_body;
     assert!(
         !client
             .schedule(client.group, week, "personal")

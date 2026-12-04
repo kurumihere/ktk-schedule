@@ -5,7 +5,7 @@ use crate::{
     render::{self, Assets},
     storage::{Account, Storage},
     telegram,
-    workspace::{self, Platform, Site, Workspace},
+    workspace::{self, Site, Workspace},
 };
 use anyhow::{Result, anyhow};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -59,9 +59,7 @@ fn unshare(error: Arc<anyhow::Error>) -> anyhow::Error {
 
 pub struct Session {
     pub client: Workspace,
-    refs: Cache<(), Arc<ReferenceData>>,
     docs: Cache<i64, Document>,
-    submissions: Cache<i64, i64>,
     /// Cookie header last written to `sessions`, so rotated cookies get persisted.
     saved_cookies: std::sync::Mutex<String>,
     /// References last written to `reference_cache`; unchanged ones are not rewritten.
@@ -74,44 +72,18 @@ impl Session {
             client,
             saved_cookies: std::sync::Mutex::new(saved_cookies),
             saved_refs: std::sync::Mutex::default(),
-            refs: Cache::builder()
-                .max_capacity(1)
-                .time_to_live(Duration::from_secs(3600))
-                .build(),
             docs: Cache::builder()
                 .max_capacity(256)
                 .time_to_live(Duration::from_secs(900))
                 .build(),
-            submissions: Cache::builder()
-                .max_capacity(256)
-                .time_to_live(Duration::from_secs(60))
-                .build(),
         }
     }
-    /// Digital references live in the session itself (cheap, always current); legacy ones cost
-    /// four requests, so a successful fetch is reused for an hour and a failed one is not kept.
     pub async fn references(&self) -> Arc<ReferenceData> {
-        if self.client.platform() == Platform::Digital {
-            return self.client.references().await;
-        }
-        if let Some(refs) = self.refs.get(&()).await {
-            return refs;
-        }
-        let refs = self.client.references().await;
-        if !refs.is_empty() {
-            self.refs.insert((), refs.clone()).await;
-        }
-        refs
+        self.client.references().await
     }
     async fn document(&self, id: i64) -> Result<Document> {
         self.docs
             .try_get_with(id, self.client.document(id))
-            .await
-            .map_err(|e| anyhow!("{e}"))
-    }
-    async fn submission(&self, sheet: i64) -> Result<i64> {
-        self.submissions
-            .try_get_with(sheet, self.client.submission(sheet))
             .await
             .map_err(|e| anyhow!("{e}"))
     }
@@ -126,40 +98,17 @@ impl Session {
             return Ok(assets);
         }
         if refresh {
-            self.submissions.invalidate_all();
             self.docs.invalidate_all();
         }
-        let sheets = limited_file_ids(subjects.iter().map(|s| s.extra_data.sheet))?;
-        let files = limited_file_ids(
+        let ids = limited_file_ids(
             subjects
                 .iter()
                 .flat_map(|s| s.extra_data.homework.files.iter().copied()),
         )?;
         let results = stream::iter(
-            sheets
-                .into_iter()
-                .map(|sheet| async move { (sheet, self.submission(sheet).await) }),
-        )
-        .buffered(4)
-        .collect::<Vec<_>>()
-        .await;
-        for (sheet, result) in results {
-            if let Ok(id) = result
-                && id > 0
-            {
-                assets.submissions.insert(sheet, id);
-            }
-        }
-        let ids = limited_file_ids(
-            files
-                .into_iter()
-                .chain(assets.submissions.values().copied()),
-        )?;
-        let results = stream::iter(
             ids.into_iter()
                 .map(|id| async move { self.document(id).await }),
         )
-        .boxed()
         .buffered(4)
         .collect::<Vec<_>>()
         .await;

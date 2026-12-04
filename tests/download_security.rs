@@ -83,7 +83,7 @@ impl Server {
             chrono_tz::Asia::Yekaterinburg,
         )
         .unwrap();
-        client.refresh(269, week, false).await.unwrap();
+        client.schedule(269, week, "personal").await.unwrap();
         client
     }
 }
@@ -110,7 +110,7 @@ async fn serve(
     let mut words = headers.lines().next().unwrap().split_whitespace();
     let method: reqwest::Method = words.next().unwrap().parse()?;
     let path = words.next().unwrap();
-    if path == "/download/task.pdf" {
+    if path.starts_with("/api/timetable/students/self/lessons/7/files/10") {
         socket
             .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n")
             .await?;

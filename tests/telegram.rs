@@ -88,8 +88,8 @@ async fn inline_query_shares_another_groups_timetable_without_personal_data() {
         .unwrap();
     let answer = inline_answer(&server).await;
     assert_eq!(answer["is_personal"], true);
-    let result = &answer["results"][0];
-    assert_eq!(answer["results"].as_array().unwrap().len(), 1);
+    assert_eq!(answer["results"].as_array().unwrap().len(), 2);
+    let result = &answer["results"][1];
     assert_eq!(result["title"], "Вт 01.09");
     assert_eq!(result["description"], "Группа 270, 1 подгруппа");
     let text = result["input_message_content"]["message_text"]
@@ -113,18 +113,27 @@ async fn inline_query_shares_another_groups_timetable_without_personal_data() {
 async fn inline_results_pick_a_day_with_the_asked_one_last() {
     use wiremock::{
         Mock, ResponseTemplate,
-        matchers::{path, query_param},
+        matchers::path,
     };
     let college = College::start(false).await;
     // Group 271: pairs on Tuesday and Thursday, an empty Wednesday in between.
-    let subject = |name: &str| json!({"Pair":1,"Discipline":name,"LectureHall":1,"Group":"271","Subgroup":"middle","ExtraData":{"LectureType":1}});
-    Mock::given(path("/v3/ws/groups/schedule"))
-        .and(query_param("Group", "271"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-            {"Date":"2026-09-01T00:00:00Z","CallPreset":1,"Subjects":[subject("Tuesday")]},
-            {"Date":"2026-09-02T00:00:00Z","CallPreset":1,"Subjects":[]},
-            {"Date":"2026-09-03T00:00:00Z","CallPreset":1,"Subjects":[subject("Thursday")]}
-        ])))
+    let lesson = |date: &str, name: &str| json!({
+        "date": date,
+        "pages": [{"pairs": [{"pairNumber": 1, "lesson": {
+            "journalId": 7, "date": date, "pairNumber": 1, "groupId": "271",
+            "subgroup": "middle", "teacherId": "t-1", "auditoriumId": 389,
+            "disciplineShortName": name, "disciplineFullName": name,
+            "pairTypeId": 5, "academicHours": 2
+        }}]}]
+    });
+    let mut base = digital_week("2026-08-31", "Tuesday", "middle", "271");
+    base["result"]["days"] = json!([
+        lesson("2026-09-01", "Tuesday"),
+        {"date": "2026-09-02", "pages": []},
+        lesson("2026-09-03", "Thursday"),
+    ]);
+    Mock::given(path(ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&base)))
         .with_priority(1)
         .mount(&college.server)
         .await;
@@ -245,8 +254,8 @@ async fn changing_weeks_keeps_the_selected_foreign_group_and_other_messages_unch
     assert!(
         requests
             .iter()
-            .any(|r| r.url.path() == "/v3/ws/groups/schedule"
-                && r.url.query_pairs().any(|(k, v)| k == "Group" && v == "270"))
+            .any(|r| r.url.path() == ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP
+                && server_fn_data(r)["groupId"] == "270")
     );
 }
 
@@ -440,7 +449,7 @@ async fn offline_schedule_keeps_hall_names_and_lesson_times() {
     assert_eq!(texts.len(), 2);
     assert!(texts[1].starts_with(ktk_schedule::render::STALE_SCHEDULE));
     for text in &texts {
-        assert!(text.contains("301"), "{text}");
+        assert!(text.contains("18А"), "{text}");
         assert!(text.contains("08:00 - 09:30"), "{text}");
     }
 }

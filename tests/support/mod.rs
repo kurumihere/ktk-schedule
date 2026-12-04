@@ -5,7 +5,8 @@ use ktk_schedule::{
     model::{decode_seroval, seroval_escape},
     workspace::{
         DEFAULT_DIGITAL_GROUP, DEFAULT_DIGITAL_LOGOUT, DEFAULT_DIGITAL_SIGN_IN,
-        DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_TEACHER, Platform, Site, Workspace,
+        DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_STUDENT_HOMEWORK, DEFAULT_DIGITAL_TEACHER,
+        Site, Workspace,
     },
 };
 use serde_json::{Value, json};
@@ -35,122 +36,89 @@ impl College {
         let changed = Arc::new(AtomicBool::new(false));
         let offline = Arc::new(AtomicBool::new(false));
         Mock::given(method("POST"))
-            .and(path("/sign-in"))
-            .respond_with(
+            .and(path(DEFAULT_DIGITAL_SIGN_IN))
+            .respond_with(move |_request: &Request| {
+                let user = if teacher {
+                    json!({"hash": "TEACHER", "group": null, "branch": "main", "isStudent": false})
+                } else {
+                    json!({"hash": "STUDENT", "group": "269", "branch": "main", "isStudent": true})
+                };
+                let session = json!({"id": "sess-1", "expiresAt": "2030-01-01T00:00:00.000Z", "application": "web", "mode": "ordinary"});
                 ResponseTemplate::new(200)
-                    .insert_header("set-cookie", "session=TEST; Path=/")
-                    .set_body_json(json!({"Group":269,"Subgroup":"left"})),
-            )
+                    .insert_header("set-cookie", "education_system_auth_session=TEST; Path=/")
+                    .set_body_json(seroval(&json!({"result": {"user": user, "session": session}})))
+            })
             .mount(&server)
             .await;
-        Mock::given(method("GET"))
-            .and(path("/"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_string("<script src='/assets/main.js'></script>"),
-            )
-            .mount(&server)
-            .await;
-        Mock::given(method("GET")).and(path("/assets/main.js"))
-            .respond_with(ResponseTemplate::new(200).set_body_string(r#"'/v3/ws/personal/info'; '/v3/ws/personal/schedule'; '/v3/ws/groups/schedule'; '/v3/ws/ref/lecture-hall'; '/v3/ws/ref/call-preset'; '/v3/ws/ref/pair-type'; '/v3/ws/files/id?ID=1'; '/v3/ws/home/homework/check'; Branch='main';"#)).mount(&server).await;
-        Mock::given(method("GET")).and(path("/v3/ws/personal/info"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"IsStudent":!teacher,"Hash":if teacher {"TEACHER"} else {"STUDENT"},"Group":269}))).mount(&server).await;
+        let personal = if teacher {
+            DEFAULT_DIGITAL_TEACHER
+        } else {
+            DEFAULT_DIGITAL_STUDENT
+        };
         let (change, fail) = (changed.clone(), offline.clone());
         Mock::given(method("GET"))
-            .and(path("/v3/ws/personal/schedule"))
+            .and(path(personal))
             .respond_with(move |request: &Request| {
                 if fail.load(Ordering::SeqCst) {
                     return ResponseTemplate::new(503);
                 }
-                if teacher
-                    && !request
-                        .url
-                        .query_pairs()
-                        .any(|(k, v)| k == "Teacher" && v == "TEACHER")
-                {
-                    return ResponseTemplate::new(403);
-                }
-                ResponseTemplate::new(200).set_body_json(schedule(
-                    if change.load(Ordering::SeqCst) {
-                        "Updated"
-                    } else {
-                        "Personal"
-                    },
-                    "269",
-                    !teacher,
-                ))
+                let week = server_fn_data(request)["weekStart"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                let name = if change.load(Ordering::SeqCst) {
+                    "Updated"
+                } else {
+                    "Personal"
+                };
+                ResponseTemplate::new(200)
+                    .set_body_json(seroval(&digital_week(&week, name, "middle", "269")))
             })
             .mount(&server)
             .await;
         let fail = offline.clone();
         Mock::given(method("GET"))
-            .and(path("/v3/ws/groups/schedule"))
+            .and(path(DEFAULT_DIGITAL_GROUP))
             .respond_with(move |request: &Request| {
                 if fail.load(Ordering::SeqCst) {
                     return ResponseTemplate::new(503);
                 }
-                if request
-                    .url
-                    .query_pairs()
-                    .any(|(k, v)| k == "Teacher" && !v.is_empty())
-                {
-                    return ResponseTemplate::new(403);
-                }
-                let group = request
-                    .url
-                    .query_pairs()
-                    .find(|(k, _)| k == "Group")
-                    .map(|(_, v)| v.to_string())
-                    .unwrap_or_default();
-                ResponseTemplate::new(200).set_body_json(schedule(
+                let data = server_fn_data(request);
+                let (week, group) = (
+                    data["weekStart"].as_str().unwrap().to_owned(),
+                    data["groupId"].as_str().unwrap().to_owned(),
+                );
+                ResponseTemplate::new(200).set_body_json(seroval(&digital_week(
+                    &week,
                     &format!("Group {group}"),
+                    "middle",
                     &group,
-                    false,
-                ))
+                )))
             })
             .mount(&server)
             .await;
-        Mock::given(path("/v3/ws/ref/lecture-hall"))
+        Mock::given(method("POST"))
+            .and(path(DEFAULT_DIGITAL_LOGOUT))
             .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"LectureHalls":{"main":[{"ID":1,"Number":"301"}]}})),
+                ResponseTemplate::new(200).set_body_json(seroval(&json!({"result": {"ok": true}}))),
             )
             .mount(&server)
             .await;
-        Mock::given(path("/v3/ws/ref/call-preset")).respond_with(ResponseTemplate::new(200).set_body_json(json!([{"ID":1,"Begin":"1970-01-01T08:00:00Z","CallSet":[{"PairNumber":1,"Duration":90,"Break":10}]}]))).mount(&server).await;
-        Mock::given(path("/v3/ws/ref/pair-type"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!([{"ID":1,"Name":"Лекция","BillingType":"Theoretical"}])),
-            )
+        Mock::given(method("GET"))
+            .and(path(DEFAULT_DIGITAL_STUDENT_HOMEWORK))
+            .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&json!({
+                "result": {
+                    "homework": {
+                        "task": "Do it",
+                        "files": [{"userFileId": 10, "caption": "task", "extension": "pdf", "availability": "available"}]
+                    }
+                }
+            }))))
             .mount(&server)
             .await;
-        Mock::given(path("/v3/ws/absence/mark"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!([{ "Digit":4,"Caption":"Болезнь"}])),
-            )
-            .mount(&server)
-            .await;
-        Mock::given(path("/v3/ws/files/id"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"ID":10,"Caption":"task.pdf","Icon":"pdf"})),
-            )
-            .mount(&server)
-            .await;
-        Mock::given(path("/v3/ws/files/open"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({"Link":"/download/task.pdf","Caption":"task.pdf"})),
-            )
-            .mount(&server)
-            .await;
-        Mock::given(path("/download/task.pdf"))
+        Mock::given(method("GET"))
+            .and(path("/api/timetable/students/self/lessons/7/files/10"))
             .respond_with(ResponseTemplate::new(200).set_body_bytes(b"%PDF-test".to_vec()))
-            .mount(&server)
-            .await;
-        Mock::given(path("/v3/ws/home/homework/check"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"File":{"ID":10}})))
             .mount(&server)
             .await;
         Self {
@@ -233,7 +201,7 @@ pub fn digital_week(week_start: &str, discipline: &str, subgroup: &str, group: &
                 "journalId": 7, "date": date, "pairNumber": 1, "groupId": group,
                 "subgroup": subgroup, "teacherId": "t-1", "auditoriumId": 389,
                 "disciplineShortName": discipline, "disciplineFullName": discipline,
-                "pairTypeId": 5, "academicHours": 2, "assessment": {"grade": 5, "mark": 0}
+                "pairTypeId": 5, "academicHours": 2, "hasHomework": true, "assessment": {"grade": 5, "mark": 0}
             }}]}]})
         })
         .collect();
@@ -377,14 +345,11 @@ impl Digital {
     }
 
     pub fn site(&self) -> Site {
-        let mut site = Site::new(
+        Site::new(
             self.server.uri().parse().unwrap(),
             "test",
             Arc::new(Semaphore::new(12)),
-        );
-        // Loopback mocks stand in for ktk.education-system.ru only in tests.
-        site.platform = Platform::Digital;
-        site
+        )
     }
 
     pub async fn requests_to(&self, path: &str) -> Vec<Request> {
