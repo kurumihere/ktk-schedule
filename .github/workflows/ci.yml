@@ -1,4 +1,4 @@
-name: ci
+name: Continuous Integration
 
 on:
   push:
@@ -13,7 +13,7 @@ env:
 
 jobs:
   test:
-    name: test
+    name: Test
     runs-on: self-hosted
     # Match the target host OS (Debian 13) and runner workspace ownership.
     container: rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
@@ -22,18 +22,18 @@ jobs:
       group: test-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - name: install build tools
+      - name: Install build tools
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends build-essential cmake git ca-certificates
 
-      - name: checkout
+      - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
           clean: false
 
-      - name: prune target if oversized
+      - name: Prune target if oversized
         run: |
           if [ -d target ]; then
             size_mb=$(du -sm target | cut -f1)
@@ -44,8 +44,8 @@ jobs:
             fi
           fi
 
-      - name: build
+      - name: Build
         run: cargo build --locked
 
-      - name: test
+      - name: Test
         run: cargo test --locked --all-targets

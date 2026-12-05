@@ -1,10 +1,10 @@
-name: deploy
+name: Deploy
 
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: deploy target
+        description: Deploy target
         required: true
         default: prod
         type: choice
@@ -21,7 +21,7 @@ env:
 
 jobs:
   deploy:
-    name: deploy
+    name: Deploy
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.actor == 'kurumihere'
     runs-on: self-hosted
     # Match the target host OS (Debian 13) and glibc.
@@ -31,18 +31,18 @@ jobs:
       group: deploy-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - name: install build tools
+      - name: Install build tools
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends build-essential cmake git ca-certificates openssh-client zstd
 
-      - name: checkout
+      - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
           clean: false
 
-      - name: prune target if oversized
+      - name: Prune target if oversized
         run: |
           if [ -d target ]; then
             size_mb=$(du -sm target | cut -f1)
@@ -53,13 +53,13 @@ jobs:
             fi
           fi
 
-      - name: test
+      - name: Test
         run: cargo test --locked --all-targets
 
-      - name: build release
+      - name: Build release
         run: cargo build --locked --release
 
-      - name: deploy
+      - name: Deploy
         timeout-minutes: 5
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
