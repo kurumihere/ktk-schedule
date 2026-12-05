@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_INCREMENTAL: "0"
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
 jobs:
   deploy:
     name: deploy
@@ -22,7 +26,7 @@ jobs:
     environment: production
     runs-on: self-hosted
     # Match the target host OS (Debian 13) and glibc.
-    container: debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+    container: rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
     timeout-minutes: 30
     concurrency:
       group: deploy-${{ github.ref }}
@@ -31,20 +35,24 @@ jobs:
       - name: install build tools
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends build-essential cmake curl git ca-certificates openssh-client zstd
+          apt-get install -y --no-install-recommends build-essential cmake git ca-certificates openssh-client zstd
 
       - name: checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          clean: false
 
-      - name: setup rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-
-      - name: rust cache
-        uses: Swatinem/rust-cache@v2
+      - name: prune target if oversized
+        run: |
+          if [ -d target ]; then
+            size_mb=$(du -sm target | cut -f1)
+            echo "target size: ${size_mb} MB"
+            if [ "$size_mb" -gt 6144 ]; then
+              echo "target exceeds 6144 MB, running cargo clean"
+              cargo clean
+            fi
+          fi
 
       - name: test
         run: cargo test --locked --all-targets
@@ -61,15 +69,16 @@ jobs:
           DEPLOY_TARGET: ${{ inputs.target || 'prod' }}
         run: |
           set -euo pipefail
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          trap 'rm -f ~/.ssh/deploy_key' EXIT
+          ssh_dir=$(mktemp -d /tmp/ssh.XXXXXX)
+          chmod 700 "$ssh_dir"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/deploy_key"
+          chmod 600 "$ssh_dir/deploy_key"
 
           zstd -q -c -T0 target/release/ktk-schedule | \
-            ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -i ~/.ssh/deploy_key "root@$TARGET_HOST" "
+            ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+              -o UserKnownHostsFile="$ssh_dir/known_hosts" -i "$ssh_dir/deploy_key" "root@$TARGET_HOST" "
               set -eu
               unit=ktk-schedule@$DEPLOY_TARGET.service
               bin=/opt/ktk-schedule/$DEPLOY_TARGET/ktk-schedule

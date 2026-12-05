@@ -7,12 +7,16 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_INCREMENTAL: "0"
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
 jobs:
   test:
     name: test
     runs-on: self-hosted
     # Match the target host OS (Debian 13) and runner workspace ownership.
-    container: debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+    container: rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
     timeout-minutes: 30
     concurrency:
       group: test-${{ github.ref }}
@@ -21,20 +25,24 @@ jobs:
       - name: install build tools
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends build-essential cmake curl git ca-certificates
+          apt-get install -y --no-install-recommends build-essential cmake git ca-certificates
 
       - name: checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          clean: false
 
-      - name: setup rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-
-      - name: rust cache
-        uses: Swatinem/rust-cache@v2
+      - name: prune target if oversized
+        run: |
+          if [ -d target ]; then
+            size_mb=$(du -sm target | cut -f1)
+            echo "target size: ${size_mb} MB"
+            if [ "$size_mb" -gt 6144 ]; then
+              echo "target exceeds 6144 MB, running cargo clean"
+              cargo clean
+            fi
+          fi
 
       - name: build
         run: cargo build --locked
