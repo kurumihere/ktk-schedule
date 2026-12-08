@@ -514,6 +514,46 @@ async fn day_buttons_step_through_calendar_days_including_days_off() {
 }
 
 #[tokio::test]
+async fn sunday_in_an_empty_week_is_shown_as_a_day_off() {
+    let digital = Digital::start(false, "left").await;
+    wiremock::Mock::given(wiremock::matchers::path(
+        ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT,
+    ))
+    .respond_with(
+        wiremock::ResponseTemplate::new(200).set_body_json(seroval(&json!({
+            "result": {"days": []}
+        }))),
+    )
+    .with_priority(1)
+    .mount(&digital.server)
+    .await;
+    let server = telegram_server().await;
+    let app = digital_app(&digital, &server, ":memory:").await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let sunday = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+    app.show(&account, &View::own(&account, sunday), None, false)
+        .await
+        .unwrap();
+
+    let msg: Value = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|r| r.url.path().to_lowercase().ends_with("/sendmessage"))
+        .unwrap()
+        .body_json()
+        .unwrap();
+    let text = msg["text"].as_str().unwrap();
+    assert!(text.contains("01.11.2026"), "{text}");
+    assert!(text.ends_with("Пар нет, выходной."), "{text}");
+    assert_eq!(
+        app.storage.view(42, 100).await.unwrap().unwrap().date,
+        sunday
+    );
+}
+
+#[tokio::test]
 async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
     let college = College::start(false).await;
     let server = telegram_server().await;

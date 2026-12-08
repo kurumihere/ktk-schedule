@@ -482,10 +482,11 @@ impl App {
                 permit
                     .finish(result.is_ok() || result.as_ref().is_err_and(workspace::unauthorized));
                 let days = result?;
-                if let Err(error) = self
-                    .storage
-                    .save_schedule(account.id, &scope, &week, &days)
-                    .await
+                if !days.is_empty()
+                    && let Err(error) = self
+                        .storage
+                        .save_schedule(account.id, &scope, &week, &days)
+                        .await
                 {
                     tracing::warn!(user_id = account.id, error = %error, "could not persist schedule cache");
                 }
@@ -657,52 +658,9 @@ impl App {
         message: Option<MessageId>,
         refresh: bool,
     ) -> Result<()> {
-        let (view, loaded) = self.resolve(account, view, refresh).await?;
-        self.show_loaded(account, &view, message, &loaded, refresh, "")
+        let loaded = self.load(account, view, refresh).await?;
+        self.show_loaded(account, view, message, &loaded, refresh, "")
             .await
-    }
-
-    /// What to show for `view`. On a Sunday "today" means the coming week, once published.
-    pub async fn resolve(
-        &self,
-        account: &Account,
-        view: &View,
-        refresh: bool,
-    ) -> Result<(View, Loaded)> {
-        if view.date == self.now().date_naive()
-            && view.date.weekday() == chrono::Weekday::Sun
-            && view.week() == week_start(view.date)
-        {
-            let mut next_view = view.clone();
-            next_view.select_date(shift(view.date, 1)?);
-            if let Ok(next) = self.load(account, &next_view, refresh).await
-                && !next.days.is_empty()
-            {
-                if let Some(first) = next
-                    .days
-                    .first()
-                    .and_then(|day| day_date(&day.date, self.config.timezone))
-                {
-                    next_view.select_date(first);
-                }
-                return Ok((next_view, next));
-            }
-        }
-        Ok((view.clone(), self.load(account, view, refresh).await?))
-    }
-
-    /// Whether a resolved `view` is what "today" shows: the date itself or, on Sunday,
-    /// the first day of the next week that `resolve` switched to.
-    pub fn shows_today(&self, view: &View, loaded: &Loaded) -> bool {
-        let today = self.now().date_naive();
-        view.date == today
-            || (today.weekday() == chrono::Weekday::Sun
-                && shift(today, 1).is_ok_and(|monday| view.week() == monday)
-                && loaded
-                    .days
-                    .first()
-                    .and_then(|day| day_date(&day.date, self.config.timezone))
-                    == Some(view.date))
     }
 
     /// Reference data survives restarts and outages, but only real and changed data is
@@ -804,8 +762,10 @@ impl App {
                 }
                 render::schedule(day, view, &refs, &assets, teacher, is_personal, now)
             }
-            _ if loaded.days.is_empty() => render::NO_PAIRS_THIS_WEEK.into(),
-            _ => render::no_pairs(view.date),
+            _ if loaded.days.is_empty() && view.date.weekday() != chrono::Weekday::Sun => {
+                render::NO_PAIRS_THIS_WEEK.into()
+            }
+            _ => render::no_pairs(view.date, now.date_naive() == view.date),
         };
         let mut text = format!("{prefix}{text}");
         if let Some(group) = view.group {
@@ -828,15 +788,18 @@ impl App {
         let group = view
             .group
             .ok_or_else(|| anyhow!("shared timetables need a group view"))?;
+        let now = self.now();
         let text = match self.selected_day(loaded, view.date) {
             Some(day) if !non_school_day_scoped(day, view, false, false) => {
                 let refs = self
                     .load_references(account.id, loaded.session.as_deref())
                     .await;
-                render::shared_schedule(day, view, &refs, self.now())
+                render::shared_schedule(day, view, &refs, now)
             }
-            _ if loaded.days.is_empty() => render::NO_PAIRS_THIS_WEEK.into(),
-            _ => render::no_pairs(view.date),
+            _ if loaded.days.is_empty() && view.date.weekday() != chrono::Weekday::Sun => {
+                render::NO_PAIRS_THIS_WEEK.into()
+            }
+            _ => render::no_pairs(view.date, now.date_naive() == view.date),
         };
         let mut text = format!("{}{text}", render::shared_header(group, view));
         if loaded.stale {

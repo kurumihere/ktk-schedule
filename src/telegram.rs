@@ -35,7 +35,8 @@ pub fn schedule_keyboard(
     let index = days
         .iter()
         .position(|d| day_date(&d.date, tz) == Some(view.date));
-    let selected_today = view.date == today && index.is_some();
+    let selected_today = view.date == today;
+    let can_move = |delta| shift(view.date, delta).is_ok_and(|date| within_reach(date, today));
     let mut rows = vec![
         vec![
             button("⬅️ неделя", "schedule:week:prev"),
@@ -43,14 +44,7 @@ pub fn schedule_keyboard(
             button("неделя ➡️", "schedule:week:next"),
         ],
         vec![
-            button(
-                if index.is_none_or(|i| i == 0) {
-                    "⛔"
-                } else {
-                    "⬅️"
-                },
-                "schedule:prev",
-            ),
+            button(if can_move(-1) { "⬅️" } else { "⛔" }, "schedule:prev"),
             button(
                 if selected_today {
                     "🔄 Обновить"
@@ -63,14 +57,7 @@ pub fn schedule_keyboard(
                     "schedule:today"
                 },
             ),
-            button(
-                if index.is_some_and(|i| i + 1 >= days.len()) || days.is_empty() {
-                    "⛔"
-                } else {
-                    "➡️"
-                },
-                "schedule:next",
-            ),
+            button(if can_move(1) { "➡️" } else { "⛔" }, "schedule:next"),
         ],
     ];
     if view.group.is_some() {
@@ -294,7 +281,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
             view.subgroup = subgroup.into();
         }
     }
-    let (view, loaded) = app.resolve(&account, &view, false).await?;
+    let loaded = app.load(&account, &view, false).await?;
     // A day picker: the week's other days with pairs on top, the asked day (today by
     // default) last, right above the input field.
     let tz = app.config.timezone;

@@ -1006,7 +1006,7 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
         schedule_days.push(day);
     }
     ensure!(
-        !schedule_days.is_empty(),
+        days_raw.is_empty() || !schedule_days.is_empty(),
         "digital schedule contains no usable days"
     );
     let ref_data = ReferenceData {

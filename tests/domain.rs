@@ -80,6 +80,8 @@ fn both_schedule_formats_and_null_optional_data_are_supported() {
     assert_eq!(new[0].subjects[0].pair, 2);
     assert_eq!(new[0].subjects[0].subgroup, "right");
     assert!(parse_schedule(&json!([])).unwrap().is_empty());
+    assert!(digital_week(&json!({"days": []})).unwrap().0.is_empty());
+    assert!(digital_week(&json!({"days": [{}]})).is_err());
     assert!(parse_schedule(&json!({"error":"not a schedule"})).is_err());
     assert!(parse_schedule(&json!([{"unrelated":[]}])).is_err());
     // The updated workspace sends explicit nulls for unfilled fields.
@@ -984,7 +986,7 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
         render::signed_in(&account),
         render::announce_done(3, 1),
         render::file_failed("task.pdf"),
-        render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap()),
+        render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap(), false),
         render::INLINE_LOGIN.to_owned(),
         render::shared_header(269, &View::own(&account, date())),
         render::inline_day(date(), true),
@@ -1022,4 +1024,29 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
         }
         assert!(text.chars().count() <= 220, "too long: {text}");
     }
+}
+
+#[test]
+fn sunday_without_classes_is_a_day_off() {
+    let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+    assert!(render::no_pairs(sunday, true).ends_with("Сегодня выходной."));
+    assert!(render::no_pairs(sunday, false).ends_with("Пар нет, выходной."));
+    let keyboard = serde_json::to_value(telegram::schedule_keyboard(
+        &[],
+        &View::own(&account(), sunday),
+        sunday,
+        TZ,
+        0,
+        false,
+        true,
+    ))
+    .unwrap();
+    assert_eq!(
+        keyboard["inline_keyboard"][1],
+        json!([
+            {"text":"⬅️","callback_data":"schedule:prev"},
+            {"text":"🔄 Обновить","callback_data":"schedule:refresh"},
+            {"text":"➡️","callback_data":"schedule:next"}
+        ])
+    );
 }

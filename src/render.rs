@@ -116,19 +116,19 @@ pub fn file_failed(name: &str) -> String {
     format!("Не удалось получить файл \"{name}\".")
 }
 
-fn no_pairs_note(date: Option<NaiveDate>) -> &'static str {
-    if date.is_some_and(|d| d.weekday() == chrono::Weekday::Sun) {
-        "Пар нет, выходной."
-    } else {
-        "Пар нет."
+fn no_pairs_note(date: Option<NaiveDate>, today: bool) -> &'static str {
+    match (date.map(|d| d.weekday()), today) {
+        (Some(chrono::Weekday::Sun), true) => "Сегодня выходной.",
+        (Some(chrono::Weekday::Sun), false) => "Пар нет, выходной.",
+        _ => "Пар нет.",
     }
 }
 
-pub fn no_pairs(date: NaiveDate) -> String {
+pub fn no_pairs(date: NaiveDate, today: bool) -> String {
     format!(
         "📅 {}\n\n{}",
         date.format("%d.%m.%Y"),
-        no_pairs_note(Some(date))
+        no_pairs_note(Some(date), today)
     )
 }
 
@@ -321,7 +321,7 @@ pub fn schedule(
         .unwrap_or(0)
         .clamp(0, 100);
     if last == 0 {
-        out.push_str(no_pairs_note(date));
+        out.push_str(no_pairs_note(date, today));
         return out;
     }
     let mut buildings = HashSet::new();
