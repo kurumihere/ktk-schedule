@@ -13,9 +13,11 @@ tar -cf - . | docker run --rm -i --platform linux/amd64 "$image" sh -ec '
   cd /src
   apt-get update -qq >&2
   apt-get install -y --no-install-recommends build-essential cmake ca-certificates >&2
-  cargo build --locked --release
+  chown -R "$1:$2" /src
+  HOME=/src RUSTUP_TOOLCHAIN=1.100.1 \
+    setpriv --reuid "$1" --regid "$2" --clear-groups cargo build --locked --release >&2
   cat target/release/ktk-schedule
-' > "$stage/ktk-schedule"
+' _ "$(id -u)" "$(id -g)" > "$stage/ktk-schedule"
 chmod 755 "$stage/ktk-schedule"
 "$stage/ktk-schedule" --version >&2
 
