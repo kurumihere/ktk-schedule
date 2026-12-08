@@ -28,5 +28,8 @@ jobs:
       - name: Build
         run: cargo build --locked
 
+      - name: Check binary
+        run: ./target/debug/ktk-schedule --version
+
       - name: Test
         run: cargo test --locked --all-targets
