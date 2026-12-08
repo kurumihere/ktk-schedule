@@ -1,4 +1,4 @@
-# One bot instance: ktk-schedule@prod or ktk-schedule@test.
+# Production bot instance: ktk-schedule@prod.
 # Settings: /etc/ktk-schedule/%i/bot.env. Secrets: encrypted systemd credentials next to it.
 # Binary: /opt/ktk-schedule/%i/ktk-schedule. Data: /var/lib/ktk-schedule/%i.
 [Unit]

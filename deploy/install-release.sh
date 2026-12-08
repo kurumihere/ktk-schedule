@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-instance=$1
-case $instance in prod|test) ;; *) exit 64 ;; esac
-artifact=$2
-unit="ktk-schedule@$instance.service"
-bin="/opt/ktk-schedule/$instance/ktk-schedule"
-conf="/etc/ktk-schedule/$instance"
-state="/var/lib/ktk-schedule/$instance"
+artifact=$1
+unit="ktk-schedule@prod.service"
+bin="/opt/ktk-schedule/prod/ktk-schedule"
+conf="/etc/ktk-schedule/prod"
+state="/var/lib/ktk-schedule/prod"
 db="$state/bot.sqlite3"
-backups="/var/backups/ktk-schedule/$instance"
+backups="/var/backups/ktk-schedule/prod"
 
 umask 077
 exec 9>/run/lock/ktk-schedule-deploy.lock
