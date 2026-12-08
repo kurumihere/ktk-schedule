@@ -407,8 +407,7 @@ mod app {
     }
 }
 
-/// A week of distance lessons: Monday a lesson with a task plus a bare one, Tuesday a
-/// lecture with a webinar, Wednesday a lecture with nothing.
+/// Distance and independent lessons with and without tasks or webinars.
 fn distance_week() -> serde_json::Value {
     let lesson = |date: &str, pair: i64, journal: i64, pair_type: i64, homework: bool| {
         serde_json::json!({"pairNumber": pair, "lesson": {
@@ -420,20 +419,25 @@ fn distance_week() -> serde_json::Value {
         }})
     };
     let day = |date: &str, pairs: Vec<serde_json::Value>| serde_json::json!({"date": date, "pages": [{"pairs": pairs}]});
+    let mut independent = lesson("2026-09-03", 1, 15, 9, false);
+    independent["lesson"]["disciplineShortName"] = serde_json::Value::Null;
+    independent["lesson"]["auditoriumId"] = serde_json::Value::Null;
     serde_json::json!({"result": {
         "scope": {"weekStart": "2026-08-31"},
         "maxPairNumber": 6,
         "days": [
             day("2026-08-31", vec![lesson("2026-08-31", 1, 11, 7, true), lesson("2026-08-31", 2, 12, 5, false)]),
             day("2026-09-01", vec![lesson("2026-09-01", 1, 13, 5, false)]),
-            day("2026-09-02", vec![lesson("2026-09-02", 1, 14, 5, false)])
+            day("2026-09-02", vec![lesson("2026-09-02", 1, 14, 5, false)]),
+            day("2026-09-03", vec![independent])
         ],
         "references": {
             "teachers": [{"id": "t-1", "surname": "Иванова", "name": "Анна", "patronymic": "Петровна"}],
             "auditoriums": [{"auditoriumId": 900, "code": "Д", "buildingShortCode": "", "variant": "virtual"}],
             "pairTypes": [
                 {"id": 5, "name": "Лекция", "billingType": "Theoretical"},
-                {"id": 7, "name": "Самостоятельная работа", "billingType": "IndependentWork"}
+                {"id": 7, "name": "Самостоятельная работа", "billingType": "IndependentWork"},
+                {"id": 9, "name": "Самостоятельная работа", "billingType": "IndependentWork"}
             ]
         },
         "callPresets": [],
@@ -508,12 +512,12 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
             .map(|s| s.discipline.clone())
             .collect()
     };
-    // Monday: one task is enough to show every pair of the distance day.
+    // Monday includes both the lesson with a task and the lesson without one.
     assert_eq!(names(0), ["L11", "L12"]);
     let task = &days[0].subjects[0].extra_data.homework;
     assert_eq!(task.task.as_deref(), Some("Прочитать §3"));
     assert_eq!(task.files, [501]);
-    // Tuesday: a webinar makes the lecture count. Wednesday has a distance lesson without task/webinar.
+    // Tuesday has a webinar. Wednesday's distance lesson has neither a task nor a webinar.
     assert_eq!(names(1), ["L13"]);
     assert_eq!(
         days[1].subjects[0].extra_data.homework.webinar.as_deref(),
@@ -521,6 +525,9 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
     );
     assert_eq!(names(2), ["L14"]);
     assert!(!non_school_day(&days[2], &view, false));
+    assert_eq!(names(3), ["L15"]);
+    assert!(!non_school_day(&days[3], &view, false));
+    assert!(!days[3].subjects[0].extended_data.remote);
     // Teachers see their distance lessons as well.
     assert_eq!(visible_subjects(&days[2], &view, true).len(), 1);
 

@@ -881,14 +881,12 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
         };
         let parse_lesson =
             |pair_number: i64, lesson: &serde_json::Map<String, Value>| -> Option<Subject> {
-                let discipline = lesson
-                    .get("disciplineShortName")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                if discipline.is_empty() {
-                    return None;
-                }
+                let discipline = ["disciplineShortName", "disciplineFullName"]
+                    .into_iter()
+                    .filter_map(|field| lesson.get(field).and_then(Value::as_str))
+                    .map(str::trim)
+                    .find(|name| !name.is_empty())?
+                    .to_owned();
                 let auditorium_id = lesson
                     .get("auditoriumId")
                     .and_then(Value::as_i64)
@@ -1224,9 +1222,7 @@ pub fn non_school_day_scoped(
     teacher: bool,
     is_personal: bool,
 ) -> bool {
-    visible_subjects_scoped(day, view, teacher, is_personal)
-        .iter()
-        .all(|s| s.extended_data.pair_type == 9 || s.extra_data.lecture_type == 9)
+    visible_subjects_scoped(day, view, teacher, is_personal).is_empty()
 }
 
 pub fn non_school_day(day: &ScheduleDay, view: &View, teacher: bool) -> bool {
