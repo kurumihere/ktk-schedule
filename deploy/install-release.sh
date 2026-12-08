@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+instance=$1
+case $instance in prod|test) ;; *) exit 64 ;; esac
+artifact=$2
+unit="ktk-schedule@$instance.service"
+bin="/opt/ktk-schedule/$instance/ktk-schedule"
+conf="/etc/ktk-schedule/$instance"
+state="/var/lib/ktk-schedule/$instance"
+db="$state/bot.sqlite3"
+backups="/var/backups/ktk-schedule/$instance"
+
+umask 077
+exec 9>/run/lock/ktk-schedule-deploy.lock
+flock -w 300 9
+
+[[ -x $bin && -f $conf/bot.env && -d $state ]]
+install -d -m 0700 -o ktk-schedule -g ktk-schedule "$backups"
+stage=$(mktemp -d "$(dirname "$bin")/.deploy.XXXXXXXX")
+chmod 0755 "$stage"
+work=$(mktemp -d "$state/.rehearsal.XXXXXXXX")
+chown ktk-schedule:ktk-schedule "$work"
+trap 'rm -rf -- "$stage" "$work"' EXIT
+as_bot() { runuser -u ktk-schedule -- "$@"; }
+
+install -m 0755 "$artifact" "$stage/ktk-schedule"
+as_bot "$stage/ktk-schedule" --version
+
+if [[ -f $db ]]; then
+  as_bot sqlite3 "$db" ".backup '$work/bot.sqlite3'"
+fi
+systemd-run --quiet --wait --pipe --collect \
+  --uid=ktk-schedule --gid=ktk-schedule \
+  --property=EnvironmentFile="$conf/bot.env" \
+  --property=LoadCredentialEncrypted="bot_token:$conf/bot_token.cred" \
+  --property=LoadCredentialEncrypted="credentials_secret:$conf/credentials_secret.cred" \
+  --property=PrivateTmp=yes --property=ProtectSystem=strict --property=ProtectHome=yes \
+  --property=ReadWritePaths="$work" \
+  --setenv=DATABASE_PATH="$work/bot.sqlite3" \
+  -- "$stage/ktk-schedule" --check
+
+was_active=no
+if systemctl is-active --quiet "$unit"; then
+  was_active=yes
+fi
+backup=
+rollback() {
+  local result=$?
+  trap - EXIT
+  if (( result != 0 )); then
+    printf 'Deployment failed for %s. Rolling back.\n' "$unit" >&2
+    if systemctl stop "$unit"; then
+      if [[ -f $stage/previous ]]; then
+        mv -Tf "$stage/previous" "$bin"
+        if [[ -n $backup ]]; then
+          rm -f -- "$db-wal" "$db-shm"
+          as_bot cp -- "$backup" "$db"
+        else
+          rm -f -- "$db" "$db-wal" "$db-shm"
+        fi
+      fi
+      if [[ $was_active == yes ]]; then
+        systemctl start "$unit"
+      fi
+    fi
+  fi
+  rm -rf -- "$stage" "$work"
+  exit "$result"
+}
+
+trap rollback EXIT
+systemctl stop "$unit"
+if [[ -f $db ]]; then
+  snapshot=$(as_bot mktemp "$backups/pre-deploy.XXXXXXXX.sqlite3")
+  if ! as_bot sqlite3 "$db" ".backup '$snapshot'"; then
+    rm -f -- "$snapshot"
+    exit 1
+  fi
+  backup=$snapshot
+fi
+cp -p -- "$bin" "$stage/previous"
+mv -Tf "$stage/ktk-schedule" "$bin"
+systemctl start "$unit"
+sleep 15
+systemctl is-active --quiet "$unit"
+[[ $(systemctl show "$unit" -p NRestarts --value) == 0 ]]
+printf '%s is active\n' "$unit"

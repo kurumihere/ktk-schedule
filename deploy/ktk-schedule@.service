@@ -35,7 +35,7 @@ StateDirectoryMode=0700
 WorkingDirectory=%S/ktk-schedule/%i
 UMask=0077
 
-# The bot needs about 25 MiB; keep the host and its CI runner safe from a runaway.
+# The bot needs about 25 MiB; keep the host safe from a runaway.
 MemoryHigh=192M
 MemoryMax=256M
 TasksMax=64
