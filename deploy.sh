@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 1 || $1 != prod ]]; then
-  echo "usage: $0 prod" >&2
+if (( $# != 0 )); then
+  echo "usage: $0" >&2
   exit 64
 fi
 

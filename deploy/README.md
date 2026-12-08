@@ -3,7 +3,7 @@
 Run this command from the local repository root.
 
 ```sh
-./deploy.sh prod
+./deploy.sh
 ```
 
 The script builds the local `HEAD` as `kurumi` on the `server` SSH host using a Debian 13 build image. Set `BUILD_HOST` to use another SSH build host with Docker access. Commit changes locally to include them in the release. A push to GitHub is optional.
