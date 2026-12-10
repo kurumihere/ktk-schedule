@@ -11,12 +11,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
+  check-ci:
+    name: Check existing CI
     if: github.ref == 'refs/heads/master'
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+    steps:
+      - name: Require CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..6}; do
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+              --branch master --commit "$GITHUB_SHA" --event push --limit 1 \
+              --json databaseId --jq '.[0].databaseId // empty')
+            if [[ -n $run_id ]]; then
+              break
+            fi
+            sleep 5
+          done
+
+          if [[ -z $run_id ]]; then
+            echo "No push CI run found for $GITHUB_SHA." >&2
+            exit 1
+          fi
+
+          echo "Checking CI run $run_id for $GITHUB_SHA."
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --compact --interval 15
+          if [[ $(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json conclusion --jq '.conclusion') != success ]]; then
+            echo "CI run $run_id did not succeed." >&2
+            exit 1
+          fi
 
   deploy:
-    needs: test
+    needs: check-ci
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 35
