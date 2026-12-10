@@ -1,0 +1,49 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build deployment binary
+        run: |
+          bash deploy/build-release.sh > "$RUNNER_TEMP/release.tar"
+          tar -xOf "$RUNNER_TEMP/release.tar" ktk-schedule > "$RUNNER_TEMP/ktk-schedule"
+      - name: Configure deployment SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_CONFIG: ${{ secrets.DEPLOY_SSH_CONFIG }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/deploy-ssh"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/deploy-ssh/key"
+          {
+            printf 'Host production\n'
+            printf '  IdentityFile "%s/deploy-ssh/key"\n' "$RUNNER_TEMP"
+            printf '  UserKnownHostsFile "%s/deploy-ssh/known_hosts"\n' "$RUNNER_TEMP"
+            printf '%s\n' '  HostKeyAlias production' '  StrictHostKeyChecking yes' '  BatchMode yes' '  IdentitiesOnly yes' '  ConnectTimeout 15' '  ServerAliveInterval 15' '  ServerAliveCountMax 4'
+            printf '%s\n' "$SSH_CONFIG"
+          } > "$RUNNER_TEMP/deploy-ssh/config"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy-ssh/known_hosts"
+      - name: Install bot
+        run: ssh -F "$RUNNER_TEMP/deploy-ssh/config" production "$GITHUB_SHA" < "$RUNNER_TEMP/ktk-schedule"
