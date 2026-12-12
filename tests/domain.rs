@@ -1050,3 +1050,24 @@ fn sunday_without_classes_is_a_day_off() {
         ])
     );
 }
+
+#[test]
+fn nullable_records_preserve_wire_names_and_reject_wrong_types() {
+    let preset: Preset = serde_json::from_value(json!({
+        "ID": 12,
+        "Begin": null,
+        "CallSet": [{"Break": 5, "Duration": null}]
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(preset).unwrap(),
+        json!({
+            "ID": 12,
+            "Begin": "",
+            "CallSet": [{"Break": 5, "Duration": 0, "PairNumber": 0}]
+        })
+    );
+    assert!(serde_json::from_value::<Preset>(json!({"ID": "bad"})).is_err());
+    assert!(serde_json::from_value::<ScheduleDay>(json!({"Date": null})).is_err());
+    assert!(serde_json::from_value::<ExtendedData>(json!({"Remote": null})).is_err());
+}

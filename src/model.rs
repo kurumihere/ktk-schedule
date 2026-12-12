@@ -19,31 +19,39 @@ pub struct ScheduleDay {
     pub subjects: Vec<Subject>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct Subject {
-    #[serde(deserialize_with = "null_default")]
-    pub appraisal: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub discipline: String,
-    #[serde(deserialize_with = "null_default")]
-    pub lecture_hall: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub mark: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub pair: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub subgroup: String,
-    #[serde(deserialize_with = "null_default")]
-    pub teacher: String,
-    #[serde(deserialize_with = "null_default")]
-    pub group: String,
-    #[serde(deserialize_with = "null_default")]
-    pub call_preset: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub extended_data: ExtendedData,
-    #[serde(deserialize_with = "null_default")]
-    pub extra_data: ExtraData,
+// Use only for records where every field treats an explicit null like a missing value.
+macro_rules! nullable_record {
+    ($(#[$attr:meta])* pub struct $name:ident {
+        $($(#[$field_attr:meta])* pub $field:ident: $ty:ty),+ $(,)?
+    }) => {
+        $(#[$attr])*
+        #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+        #[serde(default, rename_all = "PascalCase")]
+        pub struct $name {
+            $(
+                $(#[$field_attr])*
+                #[serde(deserialize_with = "null_default")]
+                pub $field: $ty,
+            )+
+        }
+    };
+}
+
+nullable_record! {
+    #[derive(PartialEq)]
+    pub struct Subject {
+        pub appraisal: i64,
+        pub discipline: String,
+        pub lecture_hall: i64,
+        pub mark: i64,
+        pub pair: i64,
+        pub subgroup: String,
+        pub teacher: String,
+        pub group: String,
+        pub call_preset: i64,
+        pub extended_data: ExtendedData,
+        pub extra_data: ExtraData,
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -59,15 +67,13 @@ pub struct ExtendedData {
     pub has_homework: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct ExtraData {
-    #[serde(deserialize_with = "null_default")]
-    pub lecture_type: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub sheet: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub homework: Homework,
+nullable_record! {
+    #[derive(PartialEq)]
+    pub struct ExtraData {
+        pub lecture_type: i64,
+        pub sheet: i64,
+        pub homework: Homework,
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
@@ -200,15 +206,14 @@ pub fn limited_file_ids(ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> 
     Ok(ids)
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct Hall {
-    #[serde(rename = "ID", deserialize_with = "null_default")]
-    pub id: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub number: String,
-    #[serde(deserialize_with = "null_default")]
-    pub building: String,
+nullable_record! {
+    #[derive(PartialEq)]
+    pub struct Hall {
+        #[serde(rename = "ID")]
+        pub id: i64,
+        pub number: String,
+        pub building: String,
+    }
 }
 
 impl Hall {
@@ -234,53 +239,50 @@ impl Hall {
         }
     }
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct Call {
-    #[serde(deserialize_with = "null_default")]
-    pub r#break: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub duration: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub pair_number: i64,
+
+nullable_record! {
+    #[derive(PartialEq)]
+    pub struct Call {
+        pub r#break: i64,
+        pub duration: i64,
+        pub pair_number: i64,
+    }
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct Preset {
-    #[serde(rename = "ID", deserialize_with = "null_default")]
-    pub id: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub begin: String,
-    #[serde(deserialize_with = "null_default")]
-    pub call_set: Vec<Call>,
+
+nullable_record! {
+    #[derive(PartialEq)]
+    pub struct Preset {
+        #[serde(rename = "ID")]
+        pub id: i64,
+        pub begin: String,
+        pub call_set: Vec<Call>,
+    }
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct PairType {
-    #[serde(rename = "ID", deserialize_with = "null_default")]
-    pub id: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub name: String,
-    #[serde(deserialize_with = "null_default")]
-    pub billing_type: String,
+
+nullable_record! {
+    #[derive(PartialEq)]
+    pub struct PairType {
+        #[serde(rename = "ID")]
+        pub id: i64,
+        pub name: String,
+        pub billing_type: String,
+    }
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct Absence {
-    #[serde(deserialize_with = "null_default")]
-    pub caption: String,
-    #[serde(deserialize_with = "null_default")]
-    pub digit: i64,
+
+nullable_record! {
+    pub struct Absence {
+        pub caption: String,
+        pub digit: i64,
+    }
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct Document {
-    #[serde(rename = "ID", deserialize_with = "null_default")]
-    pub id: i64,
-    #[serde(deserialize_with = "null_default")]
-    pub caption: String,
-    #[serde(deserialize_with = "null_default")]
-    pub icon: String,
+
+nullable_record! {
+    pub struct Document {
+        #[serde(rename = "ID")]
+        pub id: i64,
+        pub caption: String,
+        pub icon: String,
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
