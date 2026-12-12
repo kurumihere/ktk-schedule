@@ -105,11 +105,11 @@ async fn inline_query_shares_another_groups_timetable_without_personal_data() {
     assert_eq!(answer["results"].as_array().unwrap().len(), 2);
     let result = &answer["results"][1];
     assert_eq!(result["title"], "Вт 01.09");
-    assert_eq!(result["description"], "Группа 270, 1 подгруппа");
+    assert_eq!(result["description"], "Группа 270 | 1 подгруппа");
     let text = result["input_message_content"]["message_text"]
         .as_str()
         .unwrap();
-    assert!(text.starts_with("Группа 270, 1 подгруппа\n\n01.09.2026"));
+    assert!(text.starts_with("Группа 270 | 1 подгруппа\n\n01.09.2026"));
     assert!(text.contains("Group 270"));
     assert!(!text.contains("Оценка") && !text.contains("Personal"));
     // Inline mode never stores views or sends messages.
@@ -334,7 +334,12 @@ async fn start_opens_the_guest_menu_and_commands_for_other_bots_are_ignored() {
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
     let response: Value = requests[0].body_json().unwrap();
-    assert!(response["text"].as_str().unwrap().contains("KTK schedule"));
+    assert!(
+        response["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Sign in with your college account")
+    );
     assert_eq!(
         response["reply_markup"]["inline_keyboard"][0][0]["callback_data"],
         "menu:login"
@@ -726,7 +731,7 @@ async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
         schedule["text"]
             .as_str()
             .unwrap()
-            .contains("Class 1 [90 min] - Personal")
+            .contains("Class 1 [90 min] | Personal")
     );
     assert_eq!(
         schedule["reply_markup"]["inline_keyboard"][0][1]["text"],
@@ -736,7 +741,10 @@ async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
         .await
         .unwrap();
     let answer = inline_answer(&server).await;
-    assert_eq!(answer["results"][1]["description"], "Group 270, Subgroup 1");
+    assert_eq!(
+        answer["results"][1]["description"],
+        "Group 270 | Subgroup 1"
+    );
     assert!(
         answer["results"][1]["title"]
             .as_str()
@@ -785,7 +793,7 @@ async fn manual_language_overrides_telegram_and_notifications_use_the_saved_choi
         sent_messages(&server).await.last().unwrap()["text"]
             .as_str()
             .unwrap()
-            .contains("Расписание КТК")
+            .starts_with("Группа 269 | ")
     );
 }
 
@@ -816,7 +824,12 @@ async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
     request.from.as_mut().unwrap().language_code = Some("fr".into());
     handle_message(app.clone(), request).await.unwrap();
     let sent = sent_messages(&server).await;
-    assert!(sent[0]["text"].as_str().unwrap().contains("Group 269"));
+    assert!(
+        sent[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Group 269 | ")
+    );
     for action in [
         "menu:settings",
         "menu:notify:on",
@@ -847,7 +860,7 @@ async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
         last_edit(&server).await["text"]
             .as_str()
             .unwrap()
-            .contains("Notifications on")
+            .contains("✅ Notifications on")
     );
     assert_eq!(sent_messages(&server).await.len(), 1);
 }
@@ -912,7 +925,7 @@ async fn russian_guest_can_open_login_and_inline_help_without_an_account() {
         last_edit(&server).await["text"]
             .as_str()
             .unwrap()
-            .contains("Расписание КТК")
+            .starts_with("Для доступа к расписанию")
     );
     assert!(college.server.received_requests().await.unwrap().is_empty());
 }

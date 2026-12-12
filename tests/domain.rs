@@ -493,11 +493,11 @@ fn zero_based_calls_match_website_times_and_durations() {
         )
     });
     for expected in [
-        "1 пара [45 мин] - пусто\n08:00 - 08:45",
-        "2 пара [70 мин] - Second\n08:55 - 10:05\nидёт 5 мин, осталось 1 ч 5 мин",
-        "3 пара [70 мин] - Third\n10:15 - 11:25",
-        "4 пара [70 мин] - Fourth\n11:55 - 13:05",
-        "5 пара [30 мин] - Fifth\n13:15 - 13:45",
+        "1 пара [45 мин] | пусто\n08:00 - 08:45",
+        "2 пара [70 мин] | Second\n08:55 - 10:05\nидёт 5 мин, осталось 1 ч 5 мин",
+        "3 пара [70 мин] | Third\n10:15 - 11:25",
+        "4 пара [70 мин] | Fourth\n11:55 - 13:05",
+        "5 пара [30 мин] | Fifth\n13:15 - 13:45",
     ] {
         assert!(text.contains(expected), "missing: {expected}\n{text}");
     }
@@ -563,7 +563,7 @@ fn student_schedule_text_is_preserved() {
     });
     assert_eq!(
         text,
-        "Сегодня - 01.09.2026\n\n1 пара [90 мин] - Математика\n08:00 - 09:30\nидёт 30 мин, осталось 1 ч\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n  • task.pdf\n1 файл (моя работа)\n  • answer.pdf"
+        "Сегодня | 01.09.2026\n\n1 пара [90 мин] | Математика\n08:00 - 09:30\nидёт 30 мин, осталось 1 ч\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n  • task.pdf\n1 файл (моя работа)\n  • answer.pdf"
     );
 }
 
@@ -587,7 +587,7 @@ fn teacher_output_omits_personal_grades_and_homework_submissions() {
     });
     assert_eq!(
         text,
-        "01.09.2026\n\n1 пара - пусто\n\n2 пара - Math\nГруппа: 269\nКабинет: 3"
+        "01.09.2026\n\n1 пара | пусто\n\n2 пара | Math\nГруппа: 269\nКабинет: 3"
     );
 }
 
@@ -613,21 +613,21 @@ fn keyboard_keeps_labels_order_and_callback_data() {
     assert_eq!(
         keyboard["inline_keyboard"][0],
         json!([
-            {"text":"<- неделя","callback_data":"schedule:week:prev"},
+            {"text":"⬅️ неделя","callback_data":"schedule:week:prev"},
             {"text":"Неделя 1 (с 31 августа по 05 сентября)","callback_data":"schedule:week:select"},
-            {"text":"неделя ->","callback_data":"schedule:week:next"}
+            {"text":"неделя ➡️","callback_data":"schedule:week:next"}
         ])
     );
     assert_eq!(
         keyboard["inline_keyboard"][1][1],
         json!({"text":"Обновить","callback_data":"schedule:refresh"})
     );
-    assert_eq!(keyboard["inline_keyboard"][3][0]["text"], "✓ 1 подгруппа");
+    assert_eq!(keyboard["inline_keyboard"][3][0]["text"], "✅ 1 подгруппа");
     assert_eq!(
         keyboard["inline_keyboard"][4][0]["text"],
         "Скачать файлы (2)"
     );
-    assert_eq!(keyboard["inline_keyboard"][5][0]["text"], "✓ Вт 01.09");
+    assert_eq!(keyboard["inline_keyboard"][5][0]["text"], "✅ Вт 01.09");
     assert_eq!(keyboard["inline_keyboard"].as_array().unwrap().len(), 7);
     for row in keyboard["inline_keyboard"].as_array().unwrap() {
         for button in row.as_array().unwrap() {
@@ -738,7 +738,7 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     let text = render::shared_schedule(&day, &view, &refs, now);
     // As of sending: today and the running pair, like the own timetable.
     assert!(
-        text.starts_with("Сегодня - 01.09.2026\n\n1 пара"),
+        text.starts_with("Сегодня | 01.09.2026\n\n1 пара"),
         "{text}"
     );
     assert!(text.contains("идёт"), "{text}");
@@ -749,14 +749,14 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     // The own view still shows marks and the task.
     let own = render::schedule(&day, &view, &refs, &Assets::default(), false, false, now);
     assert!(own.contains("Оценка: 5") && own.contains("Задание: Прочитать §3"));
-    assert_eq!(render::inline_title(270, &view), "Группа 270, 1 подгруппа");
+    assert_eq!(render::inline_title(270, &view), "Группа 270 | 1 подгруппа");
     view.show_all = true;
     assert_eq!(
         render::inline_title(270, &view),
-        "Группа 270, обе подгруппы"
+        "Группа 270 | обе подгруппы"
     );
     assert_eq!(render::inline_day(date(), false), "Вт 01.09");
-    assert_eq!(render::inline_day(date(), true), "Сегодня, Вт 01.09");
+    assert_eq!(render::inline_day(date(), true), "Сегодня | Вт 01.09");
     });
 }
 
@@ -1061,9 +1061,9 @@ fn sunday_without_classes_is_a_day_off() {
         assert_eq!(
             keyboard["inline_keyboard"][1],
             json!([
-                {"text":"<-","callback_data":"schedule:prev"},
+                {"text":"⬅️","callback_data":"schedule:prev"},
                 {"text":"Обновить","callback_data":"schedule:refresh"},
-                {"text":"->","callback_data":"schedule:next"}
+                {"text":"➡️","callback_data":"schedule:next"}
             ])
         );
     });
@@ -1120,13 +1120,13 @@ async fn language_is_scoped_to_each_request_and_site_content_is_preserved() {
         )
     };
     let (en, ru) = tokio::join!(Language::En.scope(show()), Language::Ru.scope(show()));
-    assert!(en.contains("Class 1 - История"));
+    assert!(en.contains("Class 1 | История"));
     assert!(en.contains("Assignment: Прочитать главу 2"));
     assert!(en.contains("Иванова А. П."));
     assert!(en.contains("21 files"));
     assert!(en.contains("Room: Online"));
     assert!(ru.contains("Кабинет: Дистанционно"));
-    assert!(ru.contains("1 пара - История"));
+    assert!(ru.contains("1 пара | История"));
     assert!(ru.contains("Задание: Прочитать главу 2"));
     assert!(ru.contains("21 файл"));
     assert_eq!(parse_day("Tomorrow", date()), date().succ_opt());

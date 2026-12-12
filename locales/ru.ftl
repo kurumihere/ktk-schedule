@@ -32,13 +32,13 @@ stale-schedule = Сайт недоступен, сохранённая верс�
 inline-login = Нужен вход в боте
 
 help =
-    /menu - главное меню
-    /login логин пароль - вход
-    /schedule [дата] - расписание
-    /language - язык
-    /notify_on, /notify_off - уведомления
-    /my_id - Telegram ID
-    /logout - выход и удаление данных
+    /menu | главное меню
+    /login логин пароль | вход
+    /schedule [дата] | расписание
+    /language | язык
+    /notify_on, /notify_off | уведомления
+    /my_id | Telegram ID
+    /logout | выход и удаление данных
 language-prompt = Выберите язык / Choose a language
 language-saved = Язык интерфейса - русский.
 
@@ -53,7 +53,7 @@ cmd-start = Главное меню
 cmd-stats = Статистика
 cmd-announce = Рассылка всем
 
-signed-in = Вход выполнен: группа { $group }, { $subgroup }.
+signed-in = Вход выполнен: группа { $group } | { $subgroup }.
 teacher-signed-in = Вход выполнен: преподаватель.
 stats =
     Статистика
@@ -70,7 +70,7 @@ sub-two = 2 подгруппа
 sub-common = общая
 sub-both = обе подгруппы
 both = Обе
-inline-title = Группа { $group }, { $subgroup }
+inline-title = Группа { $group } | { $subgroup }
 group-header = Группа { $group }
 
 today = Сегодня
@@ -79,15 +79,15 @@ day-off = Пар нет, выходной.
 no-classes = Пар нет.
 week = Неделя { $number } (с { $start } по { $end })
 short-week = Неделя { $number } ({ $start } - { $end })
-prev-week = <- неделя
-next-week = неделя ->
+prev-week = ⬅️ неделя
+next-week = неделя ➡️
 refresh = Обновить
 my-schedule = Своё расписание
 my-group = Своя группа
 other-group = Другая группа
 group-schedule = Расписание группы
 download = Скачать файлы ({ $files })
-back = Назад
+back = ⬅️ Назад
 current-week = Текущая неделя
 
 pair = { $pair } пара
@@ -139,7 +139,6 @@ day-7 = Вс
 cmd-menu = Открыть главное меню
 cmd-help = Помощь по командам
 
-title = Расписание КТК
 welcome = Для доступа к расписанию войдите в аккаунт колледжа.
 login-button = Войти
 login-guide = Вход в аккаунт колледжа
@@ -152,7 +151,7 @@ settings = Настройки
 schedule-button = Расписание
 tomorrow = Завтра
 teacher = Преподаватель
-notify-enabled = Уведомления включены
+notify-enabled = ✅ Уведомления включены
 notify-disabled = Уведомления выключены
 choose-subgroup = Выбор подгруппы
 logout-button = Выйти из аккаунта

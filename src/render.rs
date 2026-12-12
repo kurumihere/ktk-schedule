@@ -35,12 +35,12 @@ pub fn inline_title(group: i64, view: &View) -> String {
     tr!(INLINE_TITLE, group = group, subgroup = subgroup)
 }
 
-/// Inline mode: a result's day, e.g. "Чт 05.11" or "Сегодня, Вт 03.11".
+/// Inline mode: a result's day, e.g. "Чт 05.11" or "Сегодня | Вт 03.11".
 pub fn inline_day(date: NaiveDate, today: bool) -> String {
     format!(
         "{}{} {}",
         if today {
-            format!("{}, ", tr!(TODAY))
+            format!("{} | ", tr!(TODAY))
         } else {
             String::new()
         },
@@ -231,7 +231,7 @@ pub fn schedule(
     let mut out = format!(
         "{}{label}\n\n",
         if today {
-            format!("{} - ", tr!(TODAY))
+            format!("{} | ", tr!(TODAY))
         } else {
             String::new()
         }
@@ -273,7 +273,7 @@ pub fn schedule(
         };
         if items.is_empty() {
             write_pair_header(&mut out);
-            writeln!(out, " - {}", tr!(EMPTY)).unwrap();
+            writeln!(out, " | {}", tr!(EMPTY)).unwrap();
             write_time(&mut out, slot, false, now);
             out.push('\n');
         }
@@ -284,7 +284,7 @@ pub fn schedule(
             {
                 write!(out, " [{}]", if sub == "left" { 1 } else { 2 }).unwrap();
             }
-            writeln!(out, " - {}", s.discipline).unwrap();
+            writeln!(out, " | {}", s.discipline).unwrap();
             write_time(&mut out, slot, today, now);
             if let Some(t) = refs
                 .types

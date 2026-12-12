@@ -32,13 +32,13 @@ stale-schedule = Website unavailable. Showing a saved copy.
 inline-login = Sign in to the bot
 
 help =
-    /menu - main menu
-    /login username password - sign in
-    /schedule [date] - schedule
-    /language - language
-    /notify_on, /notify_off - alerts
-    /my_id - Telegram ID
-    /logout - sign out and delete data
+    /menu | main menu
+    /login username password | sign in
+    /schedule [date] | schedule
+    /language | language
+    /notify_on, /notify_off | alerts
+    /my_id | Telegram ID
+    /logout | sign out and delete data
 language-prompt = Choose a language / Выберите язык
 language-saved = Interface language set to English.
 
@@ -53,7 +53,7 @@ cmd-start = Main menu
 cmd-stats = Statistics
 cmd-announce = Broadcast a message
 
-signed-in = Signed in to group { $group }, { $subgroup }.
+signed-in = Signed in to group { $group } | { $subgroup }.
 teacher-signed-in = Signed in as a teacher.
 stats =
     Statistics
@@ -70,7 +70,7 @@ sub-two = Subgroup 2
 sub-common = Whole group
 sub-both = Both subgroups
 both = Both
-inline-title = Group { $group }, { $subgroup }
+inline-title = Group { $group } | { $subgroup }
 group-header = Group { $group }
 
 today = Today
@@ -79,15 +79,15 @@ day-off = Day off. No classes.
 no-classes = No classes.
 week = Week { $number } ({ $start } - { $end })
 short-week = Week { $number } ({ $start } - { $end })
-prev-week = <- Week
-next-week = Week ->
+prev-week = ⬅️ Week
+next-week = Week ➡️
 refresh = Refresh
 my-schedule = My schedule
 my-group = My group
 other-group = Another group
 group-schedule = Group schedule
 download = Download files ({ $files })
-back = Back
+back = ⬅️ Back
 current-week = Current week
 
 pair = Class { $pair }
@@ -137,7 +137,6 @@ day-7 = Sun
 cmd-menu = Open the main menu
 cmd-help = Command help
 
-title = KTK schedule
 welcome = Sign in with your college account to view your schedule.
 login-button = Sign in
 login-guide = College sign-in
@@ -150,7 +149,7 @@ settings = Settings
 schedule-button = Schedule
 tomorrow = Tomorrow
 teacher = Teacher
-notify-enabled = Notifications on
+notify-enabled = ✅ Notifications on
 notify-disabled = Notifications off
 choose-subgroup = Choose a subgroup
 logout-button = Sign out

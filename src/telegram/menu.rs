@@ -1,3 +1,4 @@
+use super::keyboard::selected;
 use super::*;
 
 fn back(target: &str) -> Vec<Button> {
@@ -37,7 +38,7 @@ fn settings(a: &Account) -> Keyboard {
         Language::En => "English",
     };
     rows.push(vec![button(
-        format!("{} - {language}", tr!(LANGUAGE_BUTTON)),
+        format!("{} | {language}", tr!(LANGUAGE_BUTTON)),
         "menu:language",
     )]);
     rows.push(vec![button(tr!(LOGOUT_BUTTON), "menu:logout")]);
@@ -47,14 +48,14 @@ fn settings(a: &Account) -> Keyboard {
 
 pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Result<()> {
     let account = app.storage.account(id).await?;
-    let mut text = format!("{}\n\n", tr!(TITLE));
+    let mut text = String::new();
     let mut rows = Vec::new();
     if let Some(a) = account.as_ref()
         && app.storage.has_session(id).await?
     {
         if a.teacher_hash.is_empty() {
             text.push_str(&format!(
-                "{} · {}",
+                "{} | {}",
                 tr!(GROUP_HEADER, group = a.group_id),
                 subgroup(a)
             ));
@@ -149,8 +150,14 @@ pub(super) async fn open(
                 tr!(LANGUAGE_PROMPT).to_owned(),
                 vec![
                     vec![
-                        button("Русский", "language:ru"),
-                        button("English", "language:en"),
+                        button(
+                            selected(crate::i18n::current() == Language::Ru, "Русский"),
+                            "language:ru",
+                        ),
+                        button(
+                            selected(crate::i18n::current() == Language::En, "English"),
+                            "language:en",
+                        ),
                     ],
                     back(target),
                 ],
@@ -225,10 +232,16 @@ async fn account_action(
         "menu:subgroup" if a.teacher_hash.is_empty() => {
             let keyboard = Keyboard::new(vec![
                 vec![
-                    button(tr!(SUB_ONE), "menu:subgroup:left"),
-                    button(tr!(SUB_TWO), "menu:subgroup:right"),
+                    button(
+                        selected(!a.show_all && a.subgroup == "left", tr!(SUB_ONE)),
+                        "menu:subgroup:left",
+                    ),
+                    button(
+                        selected(!a.show_all && a.subgroup == "right", tr!(SUB_TWO)),
+                        "menu:subgroup:right",
+                    ),
                 ],
-                vec![button(tr!(BOTH), "menu:subgroup:all")],
+                vec![button(selected(a.show_all, tr!(BOTH)), "menu:subgroup:all")],
                 back("menu:settings"),
             ]);
             app.panel(id, message, tr!(CHOOSE_SUBGROUP), keyboard)

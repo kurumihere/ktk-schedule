@@ -1,5 +1,10 @@
 use super::*;
 
+pub(super) fn selected(active: bool, text: impl Into<String>) -> String {
+    let text = text.into();
+    if active { format!("✅ {text}") } else { text }
+}
+
 pub fn schedule_keyboard(
     days: &[ScheduleDay],
     view: &View,
@@ -21,7 +26,7 @@ pub fn schedule_keyboard(
             button(tr!(NEXT_WEEK), "schedule:week:next"),
         ],
         vec![
-            button(if can_move(-1) { "<-" } else { "·" }, "schedule:prev"),
+            button(if can_move(-1) { "⬅️" } else { "·" }, "schedule:prev"),
             button(
                 if selected_today {
                     tr!(REFRESH)
@@ -34,7 +39,7 @@ pub fn schedule_keyboard(
                     "schedule:today"
                 },
             ),
-            button(if can_move(1) { "->" } else { "·" }, "schedule:next"),
+            button(if can_move(1) { "➡️" } else { "·" }, "schedule:next"),
         ],
     ];
     if view.group.is_some() {
@@ -53,23 +58,16 @@ pub fn schedule_keyboard(
         rows.push(vec![button(tr!(GROUP_SCHEDULE), "schedule:group:select")]);
     }
     if !teacher {
-        let label = |active: bool, text: &str| {
-            if active {
-                format!("✓ {text}")
-            } else {
-                text.to_owned()
-            }
-        };
         rows.push(vec![
             button(
-                label(!view.show_all && view.subgroup == "left", tr!(SUB_ONE)),
+                selected(!view.show_all && view.subgroup == "left", tr!(SUB_ONE)),
                 "schedule:subgroup:left",
             ),
             button(
-                label(!view.show_all && view.subgroup == "right", tr!(SUB_TWO)),
+                selected(!view.show_all && view.subgroup == "right", tr!(SUB_TWO)),
                 "schedule:subgroup:right",
             ),
-            button(label(view.show_all, tr!(BOTH)), "schedule:subgroup:all"),
+            button(selected(view.show_all, tr!(BOTH)), "schedule:subgroup:all"),
         ]);
     }
     if files > 0 {
@@ -84,11 +82,7 @@ pub fn schedule_keyboard(
         .enumerate()
         .filter(|(_, day)| !non_school_day_scoped(day, view, teacher, is_personal))
     {
-        let label = format!(
-            "{}{}",
-            if index == Some(i) { "✓ " } else { "" },
-            render::short_day(day, tz)
-        );
+        let label = selected(index == Some(i), render::short_day(day, tz));
         rows.push(vec![button(label, format!("schedule:day:{i}"))]);
     }
     rows.push(vec![button(tr!(MENU_BUTTON), "menu:home")]);
@@ -98,18 +92,14 @@ pub fn schedule_keyboard(
 pub fn week_keyboard(view: &View, tz: Tz) -> Result<Keyboard> {
     let center = shift(view.week(), i64::from(view.week_offset) * 7)?;
     let mut rows = vec![vec![
-        button("<-", "schedule:week:page:-1"),
+        button("⬅️", "schedule:week:page:-1"),
         button(tr!(BACK), "schedule:back"),
-        button("->", "schedule:week:page:1"),
+        button("➡️", "schedule:week:page:1"),
     ]];
     for delta in -2..=2 {
         let date = shift(center, delta * 7)?;
         rows.push(vec![button(
-            format!(
-                "{}{}",
-                if date == view.week() { "✓ " } else { "" },
-                render::week_label(date)
-            ),
+            selected(date == view.week(), render::week_label(date)),
             format!("schedule:week:open:{}", week_millis(date, tz)?),
         )]);
     }
