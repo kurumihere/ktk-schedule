@@ -44,3 +44,41 @@ pub fn current() -> Language {
 }
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
+
+pub use fluent_bundle::{FluentArgs, FluentValue};
+use fluent_bundle::{FluentResource, concurrent::FluentBundle};
+use std::sync::LazyLock;
+
+type Bundle = FluentBundle<FluentResource>;
+
+fn bundle(lang: Language, source: &str) -> Bundle {
+    let locale: unic_langid::LanguageIdentifier = lang.code().parse().unwrap();
+    let mut bundle = FluentBundle::new_concurrent(vec![locale]);
+    // Keep Telegram commands copyable without invisible direction markers.
+    bundle.set_use_isolating(false);
+    bundle
+        .add_resource(FluentResource::try_new(source.to_owned()).unwrap())
+        .unwrap();
+    bundle
+}
+
+pub fn translate(id: &str, args: &FluentArgs<'_>) -> String {
+    static EN: LazyLock<Bundle> =
+        LazyLock::new(|| bundle(Language::En, include_str!("../locales/en.ftl")));
+    static RU: LazyLock<Bundle> =
+        LazyLock::new(|| bundle(Language::Ru, include_str!("../locales/ru.ftl")));
+    let bundle = match current() {
+        Language::En => &EN,
+        Language::Ru => &RU,
+    };
+    let pattern = bundle
+        .get_message(id)
+        .and_then(|m| m.value())
+        .expect("message checked at build time");
+    let mut errors = Vec::new();
+    let text = bundle.format_pattern(pattern, Some(args), &mut errors);
+    if !errors.is_empty() {
+        tracing::warn!(id, "Fluent formatting failed");
+    }
+    text.into_owned()
+}

@@ -118,7 +118,7 @@ pub(super) async fn open(
     let (text, rows) = match action {
         "menu:home" => return home(app, id, message).await,
         "menu:help" => {
-            let bot = &app.bot_username;
+            let bot = app.bot_username.as_str();
             (
                 format!(
                     "{}\n\n{}\n\n{}\n{}",

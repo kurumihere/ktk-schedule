@@ -1135,3 +1135,32 @@ async fn language_is_scoped_to_each_request_and_site_content_is_preserved() {
     assert_eq!(Language::from_telegram(None), Language::En);
     assert_eq!(Language::from_telegram(Some("ru-RU")), Language::Ru);
 }
+
+#[test]
+fn fluent_selects_file_plurals() {
+    for (count, ru) in [
+        (0, "файлов"),
+        (1, "файл"),
+        (2, "файла"),
+        (5, "файлов"),
+        (11, "файлов"),
+        (12, "файлов"),
+        (21, "файл"),
+        (22, "файла"),
+        (111, "файлов"),
+    ] {
+        let render = || ktk_schedule::tr!(FILE_COUNT, count = count);
+        assert_eq!(Language::Ru.sync_scope(render), format!("{count} {ru}"));
+        let en = if count == 1 { "file" } else { "files" };
+        assert_eq!(Language::En.sync_scope(render), format!("{count} {en}"));
+    }
+}
+
+#[test]
+fn fluent_preserves_literal_filename() {
+    let name = "{ $name }.txt";
+    assert_eq!(
+        Language::En.sync_scope(|| ktk_schedule::tr!(FILE_FAILED, name = name)),
+        r#"Could not retrieve "{ $name }.txt"."#
+    );
+}

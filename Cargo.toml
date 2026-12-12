@@ -13,6 +13,7 @@ base64 = "0.23.1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 dotenvy = "0.15"
+fluent-bundle = "0.16"
 futures = "0.3"
 moka = { version = "0.12", features = ["future"] }
 regex = "1"
@@ -27,6 +28,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "tim
 tokio-util = "0.7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unic-langid = "0.9"
 
 [dev-dependencies]
 flate2 = "1"
@@ -42,4 +44,4 @@ strip = "debuginfo"
 unsafe_code = "forbid"
 
 [build-dependencies]
-serde_json = "1"
+fluent-syntax = "0.12"

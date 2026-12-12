@@ -1,0 +1,164 @@
+login-first = Нужен вход: /login логин пароль
+login-again = Сессия истекла. Нужен вход: /login логин пароль
+login-usage = Формат: /login логин пароль
+login-cancelled = Вход отменён: сообщение с паролем не удалось удалить.
+login-rejected = Неверный логин или пароль.
+site-down = Сайт недоступен.
+too-many-logins = Слишком много попыток входа.
+too-many-requests = Слишком много запросов.
+logged-out = Выход выполнен, данные удалены.
+private-only = Только в личном чате с ботом.
+foreign-buttons = Кнопки только для владельца, в личном чате.
+stale-message = Сообщение устарело: /schedule
+request-failed = Не удалось выполнить запрос.
+schedule-failed = Не удалось получить расписание.
+timeout = Сайт не ответил вовремя.
+date-format = Формат даты: 01.09 или 2026-09-01.
+notify-on = Утренняя рассылка включена.
+notify-off = Утренняя рассылка выключена.
+group-prompt = Номер группы, например 269:
+group-format = Номер группы - число, например 269.
+unknown-command = Неизвестная команда. Список: /start
+no-access = Нет доступа.
+announce-hint = Рассылка: /announce ответом на сообщение.
+announce-usage = Формат: /announce текст, или /announce ответом на сообщение.
+announce-off = Рассылка отключена: не задан OWNER_TELEGRAM_ID.
+no-recipients = Получателей нет.
+no-files = Файлов нет.
+files-offline = Файлы недоступны: сайт не отвечает.
+files-header = Файлы:
+no-pairs-this-week = Пар на неделе нет.
+stale-schedule = Сайт недоступен, сохранённая версия.
+inline-login = Нужен вход в боте
+
+help =
+    /menu - главное меню
+    /login логин пароль - вход
+    /schedule [дата] - расписание
+    /language - язык
+    /notify_on, /notify_off - уведомления
+    /my_id - Telegram ID
+    /logout - выход и удаление данных
+language-prompt = Выберите язык / Choose a language
+language-saved = Язык интерфейса - русский.
+
+cmd-schedule = Расписание, можно с датой: /schedule 05.11
+cmd-login = Вход: /login логин пароль
+cmd-language = Язык интерфейса
+cmd-notify-on = Включить утреннюю рассылку
+cmd-notify-off = Выключить утреннюю рассылку
+cmd-logout = Выход и удаление данных
+cmd-my-id = Telegram ID
+cmd-start = Главное меню
+cmd-stats = Статистика
+cmd-announce = Рассылка всем
+
+signed-in = Вход выполнен: группа { $group }, { $subgroup }.
+teacher-signed-in = Вход выполнен: преподаватель.
+stats =
+    Статистика
+    Пользователи: { $users }
+    Рассылка: { $notify }
+    Сессии в памяти: { $sessions }
+    Аптайм: { $uptime }
+    Часовой пояс: { $tz }
+announce-done = Доставлено: { $sent }, ошибок: { $failed }.
+file-failed = Не удалось получить файл "{ $name }".
+
+sub-one = 1 подгруппа
+sub-two = 2 подгруппа
+sub-common = общая
+sub-both = обе подгруппы
+both = Обе
+inline-title = Группа { $group }, { $subgroup }
+group-header = Группа { $group }
+
+today = Сегодня
+today-off = Сегодня выходной.
+day-off = Пар нет, выходной.
+no-classes = Пар нет.
+week = Неделя { $number } (с { $start } по { $end })
+short-week = Неделя { $number } ({ $start } - { $end })
+prev-week = <- неделя
+next-week = неделя ->
+refresh = Обновить
+my-schedule = Своё расписание
+my-group = Своя группа
+other-group = Другая группа
+group-schedule = Расписание группы
+download = Скачать файлы ({ $files })
+back = Назад
+current-week = Текущая неделя
+
+pair = { $pair } пара
+empty = пусто
+grade = Оценка
+mark = Отметка
+group = Группа
+online = Дистанционно
+room = Кабинет
+task = Задание
+webinar = Вебинар
+
+file-count =
+    { $count ->
+        [one] { $count } файл
+        [few] { $count } файла
+        [many] { $count } файлов
+       *[other] { $count } файла
+    }
+submission = 1 файл (моя работа)
+
+minute = мин
+hour = ч
+day = д
+in-progress = идёт { $elapsed }, осталось { $remaining }
+starts-in = начнётся через { $time }
+
+month-1 = января
+month-2 = февраля
+month-3 = марта
+month-4 = апреля
+month-5 = мая
+month-6 = июня
+month-7 = июля
+month-8 = августа
+month-9 = сентября
+month-10 = октября
+month-11 = ноября
+month-12 = декабря
+
+day-1 = Пн
+day-2 = Вт
+day-3 = Ср
+day-4 = Чт
+day-5 = Пт
+day-6 = Сб
+day-7 = Вс
+
+cmd-menu = Открыть главное меню
+cmd-help = Помощь по командам
+
+title = Расписание КТК
+welcome = Для доступа к расписанию войдите в аккаунт колледжа.
+login-button = Войти
+login-guide = Вход в аккаунт колледжа
+login-details = Отправьте команду одним сообщением в этом чате. Бот удалит сообщение с паролем перед входом.
+login-example = /login логин пароль
+menu-button = Главное меню
+language-button = Язык
+help-button = Помощь
+settings = Настройки
+schedule-button = Расписание
+tomorrow = Завтра
+teacher = Преподаватель
+notify-enabled = Уведомления включены
+notify-disabled = Уведомления выключены
+choose-subgroup = Выбор подгруппы
+logout-button = Выйти из аккаунта
+logout-question = Выйти из аккаунта? Бот удалит сохранённую сессию, расписание и настройки.
+confirm-logout = Выйти и удалить данные
+cancel = Отмена
+
+inline-guide = В любом чате отправьте расписание через @{ $bot }.
+inline-example = Например, @{ $bot } 369 1 завтра покажет расписание группы 369 для первой подгруппы на завтра.

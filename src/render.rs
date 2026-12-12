@@ -73,7 +73,7 @@ pub fn stats(users: i64, notify: i64, sessions: u64, uptime_seconds: u64, tz: Tz
         notify = notify,
         sessions = sessions,
         uptime = uptime(uptime_seconds),
-        tz = tz
+        tz = tz.name()
     )
 }
 
@@ -129,8 +129,8 @@ pub fn short_week_label(date: NaiveDate) -> String {
     tr!(
         SHORT_WEEK,
         number = number,
-        start = start.format("%d.%m"),
-        end = end.format("%d.%m")
+        start = start.format("%d.%m").to_string(),
+        end = end.format("%d.%m").to_string()
     )
 }
 
@@ -336,18 +336,7 @@ pub fn schedule(
             }
             let n = h.files.len();
             if n > 0 {
-                let suffix = if n == 1
-                    || (crate::i18n::current() == crate::i18n::Language::Ru
-                        && n % 10 == 1
-                        && n % 100 != 11)
-                {
-                    tr!(FILE_ONE)
-                } else if (2..=4).contains(&(n % 10)) && !(10..20).contains(&(n % 100)) {
-                    tr!(FILE_FEW)
-                } else {
-                    tr!(FILE_MANY)
-                };
-                writeln!(out, "{n} {suffix}").unwrap();
+                writeln!(out, "{}", tr!(FILE_COUNT, count = n)).unwrap();
                 if n <= 20 {
                     for id in &h.files {
                         write_filename(&mut out, *id, assets);
