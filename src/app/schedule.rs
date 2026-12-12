@@ -3,19 +3,19 @@ use super::*;
 impl App {
     pub async fn load(&self, account: &Account, view: &View, refresh: bool) -> Result<Loaded> {
         let scope = view.scope(account);
-        let key = (account.id, scope.clone(), view.week());
+        let session = self.session(account).await?;
+        let key = (account.id, session.generation, scope.clone(), view.week());
         if refresh {
             self.schedules.invalidate(&key).await;
         }
         if let Some(days) = self.schedules.get(&key).await {
             return Ok(Loaded {
                 days,
-                session: self.sessions.get(&account.id).await,
+                session: Some(session),
                 stale: false,
             });
         }
         let week = view.week().to_string();
-        let session = self.session(account).await?;
         let client = &session.client;
         let result = self
             .schedules

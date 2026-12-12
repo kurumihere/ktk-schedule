@@ -108,6 +108,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     let Some(request) = inline_request(query, today) else {
         return Ok(Inline::Nothing);
     };
+    let _guard = app.lock_user(id).await;
     let Some(account) = app.storage.account(id).await? else {
         return Ok(Inline::Login);
     };

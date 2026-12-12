@@ -38,6 +38,7 @@ impl App {
         self.revoke_existing(id, Some(&record.session_id)).await;
         self.storage.save_account(&account, &record).await?;
         self.invalidate_user_caches(id).await?;
+        let session = Arc::new(Session::new(client, record.cookie));
         // Detection already fetched this week's personal timetable: let /schedule reuse it.
         if let Some((week, days)) = this_week
             && account.teacher_hash.is_empty()
@@ -51,12 +52,13 @@ impl App {
                 tracing::warn!(user_id = id, error = %error, "could not persist schedule cache");
             }
             self.schedules
-                .insert((id, "personal".into(), week.start), Arc::new(days))
+                .insert(
+                    (id, session.generation, "personal".into(), week.start),
+                    Arc::new(days),
+                )
                 .await;
         }
-        self.sessions
-            .insert(id, Arc::new(Session::new(client, record.cookie)))
-            .await;
+        self.sessions.insert(id, session).await;
         Ok(account)
     }
 
@@ -96,7 +98,7 @@ impl App {
     async fn invalidate_user_caches(&self, id: i64) -> Result<()> {
         self.pending_groups.invalidate(&id).await;
         self.schedules
-            .invalidate_entries_if(move |(user, _, _), _| *user == id)
+            .invalidate_entries_if(move |(user, _, _, _), _| *user == id)
             .map_err(|e| anyhow!("{e}"))?;
         Ok(())
     }

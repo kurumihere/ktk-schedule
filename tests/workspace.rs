@@ -288,3 +288,34 @@ fn digital_environment_server_functions_are_dynamically_parsed_from_scripts() {
         Some("/_serverFn/5555555555555555555555555555555555555555555555555555555555555555")
     );
 }
+
+#[tokio::test]
+async fn restored_session_rebuilds_file_routes_for_cached_weeks() {
+    let college = College::start(false).await;
+    let telegram = telegram_server().await;
+    let app = app(&college, &telegram).await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let record = app.storage.session(42).await.unwrap().unwrap();
+    let view = View::own(&account, week().start);
+    let first = app.load(&account, &view, false).await.unwrap();
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+        .respond_with(ResponseTemplate::new(401))
+        .with_priority(1)
+        .up_to_n_times(1)
+        .mount(&college.server)
+        .await;
+    let other = View::own(&account, week().start + chrono::Days::new(7));
+    assert!(
+        matches!(app.load(&account, &other, true).await, Err(e) if ktk_schedule::app::login_required(&e))
+    );
+    assert!(app.storage.session(42).await.unwrap().is_none());
+    app.storage.save_session(42, &record).await.unwrap();
+    let restored = app.session(&account).await.unwrap();
+    assert!(restored.client.document(10).await.is_err());
+    let loaded = app.load(&account, &view, false).await.unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&first.days, &loaded.days));
+    assert_eq!(
+        loaded.session.unwrap().client.download(10).await.unwrap().1,
+        "task.pdf"
+    );
+}

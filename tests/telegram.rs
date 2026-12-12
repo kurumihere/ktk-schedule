@@ -594,3 +594,23 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         .unwrap();
     assert!(last["text"].as_str().unwrap().starts_with("📊 Статистика"));
 }
+
+#[tokio::test]
+async fn inline_waits_for_account_changes_before_reading_the_session() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "user", "password").await.unwrap();
+    let guard = app.lock_user(42).await;
+    let request = handle_inline(app.clone(), inline(42, "270 1"));
+    tokio::pin!(request);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), &mut request)
+            .await
+            .is_err()
+    );
+    app.sign_out(42).await.unwrap();
+    drop(guard);
+    request.await.unwrap();
+    assert!(inline_answer(&server).await["button"].is_object());
+}

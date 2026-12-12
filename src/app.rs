@@ -27,7 +27,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 pub type Telegram = Throttle<Bot>;
-type ScheduleKey = (i64, String, NaiveDate);
+type ScheduleKey = (i64, u64, String, NaiveDate);
 
 /// The site no longer accepts the account's session. No password is stored, so only the
 /// user can sign in again; handlers answer with `render::LOGIN_AGAIN`.
@@ -58,6 +58,8 @@ fn unshare(error: Arc<anyhow::Error>) -> anyhow::Error {
 }
 
 pub struct Session {
+    // Attachment routes only exist in the Workspace that fetched the week.
+    generation: u64,
     pub client: Workspace,
     docs: Cache<i64, Document>,
     /// Cookie header last written to `sessions`, so rotated cookies get persisted.
@@ -68,7 +70,10 @@ pub struct Session {
 
 impl Session {
     fn new(client: Workspace, saved_cookies: String) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         Self {
+            generation: NEXT.fetch_add(1, Ordering::Relaxed),
             client,
             saved_cookies: std::sync::Mutex::new(saved_cookies),
             saved_refs: std::sync::Mutex::default(),
