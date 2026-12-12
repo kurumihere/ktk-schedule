@@ -137,6 +137,7 @@ pub struct App {
     limits: std::sync::Mutex<HashMap<(i64, bool), RateWindow>>,
     circuit: crate::resilience::Circuit,
     user_locks: std::sync::Mutex<HashMap<i64, Weak<Mutex<()>>>>,
+    pub(crate) pending_logout: Cache<i64, MessageId>,
     pub pending_groups: Cache<i64, i32>,
     started: Instant,
     pub cancel: CancellationToken,
@@ -177,6 +178,10 @@ impl App {
                 .max_capacity(2048)
                 .time_to_live(Duration::from_secs(300))
                 .support_invalidation_closures()
+                .build(),
+            pending_logout: Cache::builder()
+                .max_capacity(512)
+                .time_to_live(Duration::from_secs(300))
                 .build(),
             pending_groups: Cache::builder()
                 .max_capacity(512)

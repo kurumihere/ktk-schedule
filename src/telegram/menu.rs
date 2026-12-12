@@ -40,6 +40,7 @@ fn settings(a: &Account) -> Keyboard {
         format!("{} - {language}", tr!(LANGUAGE_BUTTON)),
         "menu:language",
     )]);
+    rows.push(vec![button(tr!(LOGOUT_BUTTON), "menu:logout")]);
     rows.push(back("menu:home"));
     Keyboard::new(rows)
 }
@@ -86,6 +87,7 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
     Ok(())
 }
 
+// The caller holds the user lock. Only the latest confirmation can end a session.
 pub(super) async fn open(
     app: &App,
     id: i64,
@@ -93,6 +95,26 @@ pub(super) async fn open(
     action: &str,
 ) -> Result<()> {
     app.pending_groups.invalidate(&id).await;
+    if action == "menu:confirm_logout" {
+        if let Some(mid) = message
+            && app.pending_logout.get(&id).await == Some(mid)
+        {
+            app.sign_out(id).await?;
+            app.panel(
+                id,
+                message,
+                tr!(LOGGED_OUT),
+                Keyboard::new(vec![vec![button(tr!(MENU_BUTTON), "menu:home")]]),
+            )
+            .await?;
+            if let Err(error) = commands::reset_commands(app, id).await {
+                tracing::warn!(%error, "could not reset the chat command menu");
+            }
+            return Ok(());
+        }
+        return home(app, id, message).await;
+    }
+    app.pending_logout.invalidate(&id).await;
     let (text, rows) = match action {
         "menu:home" => return home(app, id, message).await,
         "menu:help" => {
@@ -133,6 +155,21 @@ pub(super) async fn open(
                     back(target),
                 ],
             )
+        }
+        "menu:logout" => {
+            let mid = app
+                .panel(
+                    id,
+                    message,
+                    tr!(LOGOUT_QUESTION),
+                    Keyboard::new(vec![
+                        vec![button(tr!(CONFIRM_LOGOUT), "menu:confirm_logout")],
+                        vec![button(tr!(CANCEL), "menu:home")],
+                    ]),
+                )
+                .await?;
+            app.pending_logout.insert(id, mid).await;
+            return Ok(());
         }
         _ if action.starts_with("language:") => {
             if let Some(lang) = action.strip_prefix("language:").and_then(Language::parse) {

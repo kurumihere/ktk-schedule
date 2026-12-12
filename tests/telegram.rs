@@ -413,6 +413,10 @@ async fn logout_removes_credentials_and_all_user_state_and_disables_old_buttons(
     handle_message(app.clone(), message(42, "/logout"))
         .await
         .unwrap();
+    assert!(app.storage.account(42).await.unwrap().is_some());
+    handle_callback(app.clone(), callback(42, 100, "menu:confirm_logout"))
+        .await
+        .unwrap();
     assert!(app.storage.account(42).await.unwrap().is_none());
     assert!(app.storage.view(42, 100).await.unwrap().is_none());
     assert!(
@@ -742,9 +746,12 @@ async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
     handle_message(app.clone(), message(42, "/logout"))
         .await
         .unwrap();
+    handle_callback(app.clone(), callback(42, 100, "menu:confirm_logout"))
+        .await
+        .unwrap();
     assert_eq!(app.storage.language(42).await.unwrap(), None);
     assert_eq!(
-        sent_messages(&server).await.last().unwrap()["text"],
+        last_edit(&server).await["text"],
         "Signed out. Your data has been deleted."
     );
 }
@@ -843,6 +850,30 @@ async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
             .contains("Notifications on")
     );
     assert_eq!(sent_messages(&server).await.len(), 1);
+}
+
+#[tokio::test]
+async fn old_logout_confirmations_cannot_end_a_new_session() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "user", "password").await.unwrap();
+    for action in [
+        "menu:logout",
+        "menu:home",
+        "menu:confirm_logout",
+        "menu:logout",
+    ] {
+        handle_callback(app.clone(), callback(42, 100, action))
+            .await
+            .unwrap();
+    }
+    assert!(app.storage.has_session(42).await.unwrap());
+    app.sign_in(42, "new", "password").await.unwrap();
+    handle_callback(app.clone(), callback(42, 100, "menu:confirm_logout"))
+        .await
+        .unwrap();
+    assert!(app.storage.has_session(42).await.unwrap());
 }
 
 #[tokio::test]

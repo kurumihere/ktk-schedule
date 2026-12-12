@@ -121,7 +121,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         raw_command
     };
     match cmd {
-        "/start" | "/menu" | "/help" | "/language" => {
+        "/start" | "/menu" | "/help" | "/language" | "/logout" => {
             if !private(message) {
                 app.send(id, tr!(PRIVATE_ONLY)).await?;
                 return Ok(());
@@ -135,6 +135,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                     }
                     "menu:language"
                 }
+                "/logout" => "menu:logout",
                 _ => "menu:home",
             };
             menu::open(app, id, None, action).await?;
@@ -185,17 +186,6 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                     }
                     app.send(id, login_failure(&error)).await?;
                 }
-            }
-        }
-        "/logout" => {
-            if !private(message) {
-                app.send(id, tr!(PRIVATE_ONLY)).await?;
-                return Ok(());
-            }
-            app.sign_out(id).await?;
-            app.send(id, tr!(LOGGED_OUT)).await?;
-            if let Err(error) = reset_commands(app, id).await {
-                tracing::warn!(%error, "could not reset the chat command menu");
             }
         }
         "/schedule" => {

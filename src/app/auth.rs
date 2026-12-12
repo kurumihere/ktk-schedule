@@ -96,6 +96,7 @@ impl App {
     }
 
     async fn invalidate_user_caches(&self, id: i64) -> Result<()> {
+        self.pending_logout.invalidate(&id).await;
         self.pending_groups.invalidate(&id).await;
         self.schedules
             .invalidate_entries_if(move |(user, _, _, _), _| *user == id)

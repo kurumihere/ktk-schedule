@@ -146,6 +146,10 @@
   "NOTIFY_ENABLED": "🔔 Notifications on",
   "NOTIFY_DISABLED": "🔕 Notifications off",
   "CHOOSE_SUBGROUP": "👥 Choose a subgroup",
+  "LOGOUT_BUTTON": "🚪 Sign out",
+  "LOGOUT_QUESTION": "Sign out? The bot will delete the saved session, schedule and settings.",
+  "CONFIRM_LOGOUT": "Sign out and delete data",
+  "CANCEL": "Cancel",
   "INLINE_GUIDE": "Share a schedule in any chat using @{bot}.",
   "INLINE_EXAMPLE": "For example, @{bot} 369 1 tomorrow shows tomorrow's schedule for group 369, subgroup 1."
 }
