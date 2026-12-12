@@ -1228,5 +1228,3 @@ pub fn non_school_day_scoped(
 pub fn non_school_day(day: &ScheduleDay, view: &View, teacher: bool) -> bool {
     non_school_day_scoped(day, view, teacher, false)
 }
-
-pub const VK_ID_OFFSET: i64 = 1_000_000_000_000_000_000;

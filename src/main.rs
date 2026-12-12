@@ -4,7 +4,7 @@ use std::io::IsTerminal;
 const HELP: &str = "\
 ktk-schedule [--check | --version | --help]
 
-Telegram and VK schedule bot for KTK. Settings come from the environment (.env in the
+Telegram schedule bot for KTK. Settings come from the environment (.env in the
 working directory for local runs) and secrets also from systemd credentials.
 
   --check    validate the configuration, open and migrate SQLite, and verify that

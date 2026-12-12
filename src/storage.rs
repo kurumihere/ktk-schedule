@@ -14,7 +14,7 @@ use std::{path::Path, time::Duration};
 /// login or password is ever stored.
 #[derive(Clone, Debug)]
 pub struct Account {
-    /// Telegram user ID, or VK user ID + `model::VK_ID_OFFSET`.
+    /// Telegram user ID.
     pub id: i64,
     pub group_id: i64,
     pub personal_subgroup: String,
@@ -23,6 +23,9 @@ pub struct Account {
     pub teacher_hash: String,
     pub notify: bool,
 }
+
+// Exclude legacy rows outside the 52-bit Telegram ID range without deleting user data.
+const MAX_TELEGRAM_ID: i64 = (1 << 52) - 1;
 
 pub struct Storage {
     pool: SqlitePool,
@@ -77,7 +80,8 @@ impl Storage {
     /// Fail fast when CREDENTIALS_SECRET changed: every saved session would be unreadable.
     pub async fn check_secret(&self) -> Result<()> {
         let rows: Vec<(i64, String)> =
-            sqlx::query_as("SELECT user_id, data FROM sessions ORDER BY updated_at DESC LIMIT 16")
+            sqlx::query_as("SELECT user_id, data FROM sessions WHERE user_id <= ? ORDER BY updated_at DESC LIMIT 16")
+                .bind(MAX_TELEGRAM_ID)
                 .fetch_all(&self.pool)
                 .await?;
         ensure!(
@@ -193,7 +197,8 @@ impl Storage {
 
     pub async fn ids(&self) -> Result<Vec<i64>> {
         Ok(
-            sqlx::query_scalar("SELECT user_id FROM accounts ORDER BY user_id")
+            sqlx::query_scalar("SELECT user_id FROM accounts WHERE user_id <= ? ORDER BY user_id")
+                .bind(MAX_TELEGRAM_ID)
                 .fetch_all(&self.pool)
                 .await?,
         )
@@ -203,8 +208,9 @@ impl Storage {
     pub async fn notification_ids(&self, date: &str) -> Result<Vec<i64>> {
         Ok(sqlx::query_scalar(
             "SELECT a.user_id FROM accounts a JOIN sessions s USING (user_id) \
-             WHERE a.notify = 1 AND (a.notified_date IS NULL OR a.notified_date <> ?) ORDER BY a.user_id",
+             WHERE a.user_id <= ? AND a.notify = 1 AND (a.notified_date IS NULL OR a.notified_date <> ?) ORDER BY a.user_id",
         )
+        .bind(MAX_TELEGRAM_ID)
         .bind(date)
         .fetch_all(&self.pool)
         .await?)
@@ -220,11 +226,12 @@ impl Storage {
     }
 
     pub async fn counts(&self) -> Result<(i64, i64)> {
-        Ok(
-            sqlx::query_as("SELECT COUNT(*), COALESCE(SUM(notify), 0) FROM accounts")
-                .fetch_one(&self.pool)
-                .await?,
+        Ok(sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(notify), 0) FROM accounts WHERE user_id <= ?",
         )
+        .bind(MAX_TELEGRAM_ID)
+        .fetch_one(&self.pool)
+        .await?)
     }
 
     pub async fn save_schedule(

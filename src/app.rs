@@ -880,9 +880,6 @@ impl App {
 
     /// Morning message for one subscriber; `background` fans this out.
     pub async fn notify_one(&self, id: i64, today: NaiveDate) -> Result<()> {
-        if id >= VK_ID_OFFSET {
-            return Ok(());
-        }
         let _guard = self.lock_user(id).await;
         let Some(account) = self.storage.account(id).await? else {
             return Ok(());

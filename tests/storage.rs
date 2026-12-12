@@ -440,7 +440,7 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
     let cipher = cipher();
     // A real v2 password ciphertext ("пароль") and a recognizable login.
     let password = "v2:BwcHBwcHBwcHBwcHTxoRFaKs0mRPf3uM9BmjUs8X9aMjghx+JvQO5w";
-    for (id, notify) in [(42_i64, 1), (1_000_000_000_000_000_007, 0)] {
+    for (id, notify) in [(42_i64, 1), (43, 0)] {
         sqlx::query("INSERT INTO accounts(telegram_id,login,password,group_id,personal_subgroup,subgroup,show_all,teacher_hash,notify,notified_date) VALUES(?,'login-marker-1000204',?,269,'left','right',1,'',?,'2026-09-01')")
             .bind(id).bind(password).bind(notify).execute(&pool).await.unwrap();
     }
@@ -491,23 +491,13 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
     let a = store.account(42).await.unwrap().unwrap();
     assert!(a.notify && a.show_all);
     assert_eq!((a.group_id, a.subgroup.as_str()), (269, "right"));
-    let vk = store
-        .account(1_000_000_000_000_000_007)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(!vk.notify);
+    let second = store.account(43).await.unwrap().unwrap();
+    assert!(!second.notify);
     assert_eq!(
         store.session(42).await.unwrap().unwrap().session_id,
         "sess-A"
     );
-    assert!(
-        store
-            .session(1_000_000_000_000_000_007)
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(store.session(43).await.unwrap().is_none());
     assert_eq!(
         store.schedule(42, "personal", "2026-08-31").await.unwrap(),
         Some(days)
@@ -552,4 +542,19 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn only_telegram_accounts_are_counted_and_contacted() {
+    let store = Storage::open(":memory:", cipher()).await.unwrap();
+    for id in [42, 1_i64 << 52] {
+        store
+            .save_account(&account(id), &session("A"))
+            .await
+            .unwrap();
+        store.set_notify(id, true).await.unwrap();
+    }
+    assert_eq!(store.ids().await.unwrap(), [42]);
+    assert_eq!(store.notification_ids("2026-09-01").await.unwrap(), [42]);
+    assert_eq!(store.counts().await.unwrap(), (1, 1));
 }
