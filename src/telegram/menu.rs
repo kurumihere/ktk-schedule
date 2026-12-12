@@ -30,7 +30,7 @@ fn settings(a: &Account) -> Keyboard {
         },
     )]];
     if a.teacher_hash.is_empty() {
-        rows.push(vec![button(format!("👥 {}", subgroup(a)), "menu:subgroup")]);
+        rows.push(vec![button(subgroup(a), "menu:subgroup")]);
     }
     let language = match crate::i18n::current() {
         Language::Ru => "Русский",
@@ -54,7 +54,7 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
     {
         if a.teacher_hash.is_empty() {
             text.push_str(&format!(
-                "👥 {}\n👤 {}",
+                "{} · {}",
                 tr!(GROUP_HEADER, group = a.group_id),
                 subgroup(a)
             ));

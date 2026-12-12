@@ -493,11 +493,11 @@ fn zero_based_calls_match_website_times_and_durations() {
         )
     });
     for expected in [
-        "1 пара [45 мин] - пусто\n⏰ 08:00 - 08:45",
-        "2 пара [70 мин] - Second\n⏰ 08:55 - 10:05\n⏳ идёт 5 мин, осталось 1 ч 5 мин",
-        "3 пара [70 мин] - Third\n⏰ 10:15 - 11:25",
-        "4 пара [70 мин] - Fourth\n⏰ 11:55 - 13:05",
-        "5 пара [30 мин] - Fifth\n⏰ 13:15 - 13:45",
+        "1 пара [45 мин] - пусто\n08:00 - 08:45",
+        "2 пара [70 мин] - Second\n08:55 - 10:05\nидёт 5 мин, осталось 1 ч 5 мин",
+        "3 пара [70 мин] - Third\n10:15 - 11:25",
+        "4 пара [70 мин] - Fourth\n11:55 - 13:05",
+        "5 пара [30 мин] - Fifth\n13:15 - 13:45",
     ] {
         assert!(text.contains(expected), "missing: {expected}\n{text}");
     }
@@ -563,7 +563,7 @@ fn student_schedule_text_is_preserved() {
     });
     assert_eq!(
         text,
-        "📅 Сегодня - 01.09.2026\n\n1 пара [90 мин] - Математика\n⏰ 08:00 - 09:30\n⏳ идёт 30 мин, осталось 1 ч\n📊 Оценка: 5+\n👤 Иванов И. И.\n🏫 Кабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n📎 1 файл\n  • task.pdf\n📤 1 файл (моя работа)\n  • answer.pdf"
+        "Сегодня - 01.09.2026\n\n1 пара [90 мин] - Математика\n08:00 - 09:30\nидёт 30 мин, осталось 1 ч\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n  • task.pdf\n1 файл (моя работа)\n  • answer.pdf"
     );
 }
 
@@ -587,7 +587,7 @@ fn teacher_output_omits_personal_grades_and_homework_submissions() {
     });
     assert_eq!(
         text,
-        "📅 01.09.2026\n\n1 пара - пусто\n\n2 пара - Math\n👥 Группа: 269\n🏫 Кабинет: 3"
+        "01.09.2026\n\n1 пара - пусто\n\n2 пара - Math\nГруппа: 269\nКабинет: 3"
     );
 }
 
@@ -620,14 +620,14 @@ fn keyboard_keeps_labels_order_and_callback_data() {
     );
     assert_eq!(
         keyboard["inline_keyboard"][1][1],
-        json!({"text":"🔄 Обновить","callback_data":"schedule:refresh"})
+        json!({"text":"Обновить","callback_data":"schedule:refresh"})
     );
-    assert_eq!(keyboard["inline_keyboard"][3][0]["text"], "✅ 1 подгруппа");
+    assert_eq!(keyboard["inline_keyboard"][3][0]["text"], "✓ 1 подгруппа");
     assert_eq!(
         keyboard["inline_keyboard"][4][0]["text"],
-        "📎 Скачать файлы (2)"
+        "Скачать файлы (2)"
     );
-    assert_eq!(keyboard["inline_keyboard"][5][0]["text"], "✅ Вт 01.09");
+    assert_eq!(keyboard["inline_keyboard"][5][0]["text"], "✓ Вт 01.09");
     assert_eq!(keyboard["inline_keyboard"].as_array().unwrap().len(), 7);
     for row in keyboard["inline_keyboard"].as_array().unwrap() {
         for button in row.as_array().unwrap() {
@@ -738,17 +738,17 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     let text = render::shared_schedule(&day, &view, &refs, now);
     // As of sending: today and the running pair, like the own timetable.
     assert!(
-        text.starts_with("📅 Сегодня - 01.09.2026\n\n1 пара"),
+        text.starts_with("Сегодня - 01.09.2026\n\n1 пара"),
         "{text}"
     );
-    assert!(text.contains("⏳ идёт"), "{text}");
+    assert!(text.contains("идёт"), "{text}");
     assert!(text.contains("Вебинар: https://meet.example/1"));
-    for hidden in ["Оценка", "Отметка", "Задание", "📎"] {
+    for hidden in ["Оценка", "Отметка", "Задание", "1 файл"] {
         assert!(!text.contains(hidden), "{hidden} in {text}");
     }
     // The own view still shows marks and the task.
     let own = render::schedule(&day, &view, &refs, &Assets::default(), false, false, now);
-    assert!(own.contains("📊 Оценка: 5") && own.contains("Задание: Прочитать §3"));
+    assert!(own.contains("Оценка: 5") && own.contains("Задание: Прочитать §3"));
     assert_eq!(render::inline_title(270, &view), "Группа 270, 1 подгруппа");
     view.show_all = true;
     assert_eq!(
@@ -943,9 +943,9 @@ fn building_short_code_is_only_shown_when_multiple_buildings_exist_in_the_day() 
         )
     });
     // Only one physical building ("IT"), so "(IT)" must NOT be shown.
-    assert!(text_single.contains("🏫 Кабинет: Дистанционно"));
-    assert!(text_single.contains("🏫 Кабинет: 15"));
-    assert!(text_single.contains("🏫 Кабинет: 18А"));
+    assert!(text_single.contains("Кабинет: Дистанционно"));
+    assert!(text_single.contains("Кабинет: 15"));
+    assert!(text_single.contains("Кабинет: 18А"));
     assert!(!text_single.contains("(IT)"));
 
     let text_multi = Language::Ru.sync_scope(|| {
@@ -960,8 +960,8 @@ fn building_short_code_is_only_shown_when_multiple_buildings_exist_in_the_day() 
         )
     });
     // Multiple physical buildings ("IT" and "АиВТ-1"), so buildings MUST be shown.
-    assert!(text_multi.contains("🏫 Кабинет: 18А (IT)"));
-    assert!(text_multi.contains("🏫 Кабинет: 205 (АиВТ-1)"));
+    assert!(text_multi.contains("Кабинет: 18А (IT)"));
+    assert!(text_multi.contains("Кабинет: 205 (АиВТ-1)"));
 }
 
 #[test]
@@ -1062,7 +1062,7 @@ fn sunday_without_classes_is_a_day_off() {
             keyboard["inline_keyboard"][1],
             json!([
                 {"text":"<-","callback_data":"schedule:prev"},
-                {"text":"🔄 Обновить","callback_data":"schedule:refresh"},
+                {"text":"Обновить","callback_data":"schedule:refresh"},
                 {"text":"->","callback_data":"schedule:next"}
             ])
         );

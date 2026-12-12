@@ -109,7 +109,7 @@ async fn inline_query_shares_another_groups_timetable_without_personal_data() {
     let text = result["input_message_content"]["message_text"]
         .as_str()
         .unwrap();
-    assert!(text.starts_with("📋 Группа 270, 1 подгруппа\n\n📅 01.09.2026"));
+    assert!(text.starts_with("Группа 270, 1 подгруппа\n\n01.09.2026"));
     assert!(text.contains("Group 270"));
     assert!(!text.contains("Оценка") && !text.contains("Personal"));
     // Inline mode never stores views or sends messages.
@@ -619,7 +619,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         .unwrap()
         .body_json()
         .unwrap();
-    assert!(last["text"].as_str().unwrap().starts_with("📊 Statistics"));
+    assert!(last["text"].as_str().unwrap().starts_with("Statistics"));
 }
 
 #[tokio::test]

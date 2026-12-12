@@ -161,13 +161,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     };
     let mut list = tr!(FILES_HEADER).to_string();
     for id in &ids {
-        let name = caption(*id);
-        let icon = assets
-            .documents
-            .get(id)
-            .map(|d| render::file_icon(&d.icon))
-            .unwrap_or("📎");
-        list.push_str(&format!("\n{icon} {name}"));
+        list.push_str(&format!("\n• {}", caption(*id)));
     }
     app.send(a.id, &list).await?;
     stream::iter(ids.into_iter().map(|id| {

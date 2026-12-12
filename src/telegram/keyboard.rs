@@ -21,7 +21,7 @@ pub fn schedule_keyboard(
             button(tr!(NEXT_WEEK), "schedule:week:next"),
         ],
         vec![
-            button(if can_move(-1) { "<-" } else { "⛔" }, "schedule:prev"),
+            button(if can_move(-1) { "<-" } else { "·" }, "schedule:prev"),
             button(
                 if selected_today {
                     tr!(REFRESH)
@@ -34,7 +34,7 @@ pub fn schedule_keyboard(
                     "schedule:today"
                 },
             ),
-            button(if can_move(1) { "->" } else { "⛔" }, "schedule:next"),
+            button(if can_move(1) { "->" } else { "·" }, "schedule:next"),
         ],
     ];
     if view.group.is_some() {
@@ -55,7 +55,7 @@ pub fn schedule_keyboard(
     if !teacher {
         let label = |active: bool, text: &str| {
             if active {
-                format!("✅ {text}")
+                format!("✓ {text}")
             } else {
                 text.to_owned()
             }
@@ -86,7 +86,7 @@ pub fn schedule_keyboard(
     {
         let label = format!(
             "{}{}",
-            if index == Some(i) { "✅ " } else { "" },
+            if index == Some(i) { "✓ " } else { "" },
             render::short_day(day, tz)
         );
         rows.push(vec![button(label, format!("schedule:day:{i}"))]);
@@ -107,7 +107,7 @@ pub fn week_keyboard(view: &View, tz: Tz) -> Result<Keyboard> {
         rows.push(vec![button(
             format!(
                 "{}{}",
-                if date == view.week() { "✅ " } else { "" },
+                if date == view.week() { "✓ " } else { "" },
                 render::week_label(date)
             ),
             format!("schedule:week:open:{}", week_millis(date, tz)?),

@@ -51,7 +51,7 @@ pub fn inline_day(date: NaiveDate, today: bool) -> String {
 
 /// Inline mode: the header of the message sent to a chat.
 pub fn shared_header(group: i64, view: &View) -> String {
-    format!("📋 {}\n\n", inline_title(group, view))
+    format!("{}\n\n", inline_title(group, view))
 }
 
 pub fn signed_in(account: &crate::storage::Account) -> String {
@@ -95,14 +95,14 @@ fn no_pairs_note(date: Option<NaiveDate>, today: bool) -> &'static str {
 
 pub fn no_pairs(date: NaiveDate, today: bool) -> String {
     format!(
-        "📅 {}\n\n{}",
+        "{}\n\n{}",
         date.format("%d.%m.%Y"),
         no_pairs_note(Some(date), today)
     )
 }
 
 pub fn group_header(group: i64) -> String {
-    format!("📋 {}\n\n", tr!(GROUP_HEADER, group = group))
+    format!("{}\n\n", tr!(GROUP_HEADER, group = group))
 }
 
 /// Academic week number with the Monday and Saturday it spans.
@@ -181,50 +181,11 @@ pub fn mark(value: i64, absence: &HashMap<i64, String>) -> String {
         256 => "-".into(),
         16 => "Н".into(),
         32 => "О".into(),
-        8 => "🪲".into(),
         n => absence
             .get(&n)
             .map(|s| format!("{} {s}", if matches!(n, 4 | 11) { "Б" } else { "Н" }))
             .unwrap_or_else(|| n.to_string()),
     }
-}
-
-fn pair_type(t: &PairType) -> String {
-    let emoji = match t.billing_type.as_str() {
-        "Theoretical" => "📚 ",
-        "Practice" => "🔬 ",
-        "IndependentWork" => "📘 ",
-        "Certification" => "📝 ",
-        "Consultation" => "💬 ",
-        "CourseWork" => "📄 ",
-        _ => "",
-    };
-    format!("{emoji}{}", t.name)
-}
-
-pub fn file_icon(icon: &str) -> &'static str {
-    for (part, emoji) in [
-        ("pdf", "📄"),
-        ("image", "🖼"),
-        ("word", "📝"),
-        ("excel", "📊"),
-        ("powerpoint", "📽"),
-        ("archive", "📦"),
-        // Digital files name their extension instead.
-        ("doc", "📝"),
-        ("xls", "📊"),
-        ("ppt", "📽"),
-        ("png", "🖼"),
-        ("jp", "🖼"),
-        ("zip", "📦"),
-        ("rar", "📦"),
-        ("7z", "📦"),
-    ] {
-        if icon.contains(part) {
-            return emoji;
-        }
-    }
-    "📎"
 }
 
 pub fn timings(preset: &Preset) -> HashMap<i64, (i64, i64)> {
@@ -268,7 +229,7 @@ pub fn schedule(
         .map(|d| d.format("%d.%m.%Y").to_string())
         .unwrap_or_else(|| day.date.clone());
     let mut out = format!(
-        "📅 {}{label}\n\n",
+        "{}{label}\n\n",
         if today {
             format!("{} - ", tr!(TODAY))
         } else {
@@ -330,11 +291,11 @@ pub fn schedule(
                 .get(&s.extra_data.lecture_type)
                 .or_else(|| refs.types.get(&s.extended_data.pair_type))
             {
-                writeln!(out, "{}", pair_type(t)).unwrap();
+                writeln!(out, "{}", t.name).unwrap();
             }
             if !teacher {
                 if s.appraisal != 0 || matches!(s.mark, 128 | 256) {
-                    write!(out, "📊 {}: ", tr!(GRADE)).unwrap();
+                    write!(out, "{}: ", tr!(GRADE)).unwrap();
                     if s.appraisal != 0 {
                         write!(out, "{}", s.appraisal).unwrap();
                     }
@@ -344,20 +305,20 @@ pub fn schedule(
                     out.push('\n');
                 }
                 if s.mark != 0 && !matches!(s.mark, 128 | 256) {
-                    writeln!(out, "📊 {}: {}", tr!(MARK), mark(s.mark, &refs.absence)).unwrap();
+                    writeln!(out, "{}: {}", tr!(MARK), mark(s.mark, &refs.absence)).unwrap();
                 }
                 if !s.teacher.is_empty() {
-                    writeln!(out, "👤 {}", s.teacher).unwrap();
+                    writeln!(out, "{}", s.teacher).unwrap();
                 }
             } else if !s.group.is_empty() {
-                writeln!(out, "👥 {}: {}", tr!(GROUP), s.group).unwrap();
+                writeln!(out, "{}: {}", tr!(GROUP), s.group).unwrap();
             }
             if s.extended_data.remote {
-                writeln!(out, "🏫 {}: {}", tr!(ROOM), tr!(ONLINE)).unwrap();
+                writeln!(out, "{}: {}", tr!(ROOM), tr!(ONLINE)).unwrap();
             } else if s.lecture_hall > 0 || refs.halls.contains_key(&s.lecture_hall) {
                 writeln!(
                     out,
-                    "🏫 {}: {}",
+                    "{}: {}",
                     tr!(ROOM),
                     refs.halls
                         .get(&s.lecture_hall)
@@ -386,7 +347,7 @@ pub fn schedule(
                 } else {
                     tr!(FILE_MANY)
                 };
-                writeln!(out, "📎 {n} {suffix}").unwrap();
+                writeln!(out, "{n} {suffix}").unwrap();
                 if n <= 20 {
                     for id in &h.files {
                         write_filename(&mut out, *id, assets);
@@ -399,7 +360,7 @@ pub fn schedule(
                     .get(&s.extra_data.sheet)
                     .filter(|id| **id > 0)
             {
-                writeln!(out, "📤 {}", tr!(SUBMISSION)).unwrap();
+                writeln!(out, "{}", tr!(SUBMISSION)).unwrap();
                 write_filename(&mut out, *id, assets);
             }
             out.push('\n');
@@ -438,7 +399,7 @@ fn write_time(out: &mut String, time: Option<&(i64, i64)>, today: bool, now: Dat
     let Some(&(start, end)) = time else { return };
     writeln!(
         out,
-        "⏰ {:02}:{:02} - {:02}:{:02}",
+        "{:02}:{:02} - {:02}:{:02}",
         start / 60,
         start % 60,
         end / 60,
@@ -450,7 +411,7 @@ fn write_time(out: &mut String, time: Option<&(i64, i64)>, today: bool, now: Dat
         if seconds > start * 60 && seconds < end * 60 {
             writeln!(
                 out,
-                "⏳ {}",
+                "{}",
                 tr!(
                     IN_PROGRESS,
                     elapsed = duration(seconds - start * 60),
@@ -461,7 +422,7 @@ fn write_time(out: &mut String, time: Option<&(i64, i64)>, today: bool, now: Dat
         } else if seconds < start * 60 && start * 60 - seconds <= 3600 {
             writeln!(
                 out,
-                "⏳ {}",
+                "{}",
                 tr!(STARTS_IN, time = duration(start * 60 - seconds))
             )
             .unwrap();
