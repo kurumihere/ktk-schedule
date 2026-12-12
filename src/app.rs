@@ -286,7 +286,7 @@ pub async fn run(config: Config) -> Result<()> {
     tracing::info!(%username, "bot started");
     crate::systemd::notify("READY=1");
     let dispatch_ended = tokio::select! {
-        _ = &mut dispatch => { tracing::error!("telegram dispatcher stopped unexpectedly"); true }
+        _ = &mut dispatch => true,
         _ = tokio::signal::ctrl_c() => false,
         _ = terminate.recv() => false,
     };
@@ -315,6 +315,7 @@ pub async fn run(config: Config) -> Result<()> {
         }
     }
     app.storage.close().await;
+    anyhow::ensure!(!dispatch_ended, "telegram dispatcher stopped unexpectedly");
     Ok(())
 }
 
