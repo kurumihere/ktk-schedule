@@ -43,10 +43,22 @@ pub async fn set_commands(app: &App) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn change_language(app: &App, id: i64, lang: Language) -> Result<()> {
+pub(super) async fn change_language(
+    app: &App,
+    id: i64,
+    lang: Language,
+    message: Option<MessageId>,
+) -> Result<()> {
     app.storage.set_language(id, lang).await?;
-    lang.scope(async { app.send(id, tr!(LANGUAGE_SAVED)).await })
-        .await?;
+    lang.scope(async {
+        if let Some(message) = message {
+            menu::home(app, id, Some(message)).await?;
+        } else {
+            app.send(id, tr!(LANGUAGE_SAVED)).await?;
+        }
+        Ok::<_, anyhow::Error>(())
+    })
+    .await?;
     if let Err(error) = set_menu(app, chat_scope(id), id == app.config.owner_id, Some(lang)).await {
         tracing::warn!(%error, "could not update the chat command menu");
     }
@@ -109,23 +121,23 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         raw_command
     };
     match cmd {
-        "/start" => {
-            app.send(id, tr!(HELP)).await?;
-        }
-        "/language" => {
+        "/start" | "/menu" | "/help" | "/language" => {
             if !private(message) {
                 app.send(id, tr!(PRIVATE_ONLY)).await?;
-            } else if let Some(lang) = Language::parse(&args.to_ascii_lowercase()) {
-                change_language(app, id, lang).await?;
-            } else {
-                app.bot
-                    .send_message(ChatId(id), tr!(LANGUAGE_PROMPT))
-                    .reply_markup(Keyboard::new(vec![vec![
-                        button("Русский", "language:ru"),
-                        button("English", "language:en"),
-                    ]]))
-                    .await?;
+                return Ok(());
             }
+            let action = match cmd {
+                "/start" if args == "login" => "menu:login",
+                "/help" => "menu:help",
+                "/language" => {
+                    if let Some(lang) = Language::parse(&args.to_ascii_lowercase()) {
+                        return change_language(app, id, lang, None).await;
+                    }
+                    "menu:language"
+                }
+                _ => "menu:home",
+            };
+            menu::open(app, id, None, action).await?;
         }
         "/my_id" => {
             app.send(
@@ -260,7 +272,8 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                     .unwrap_or_else(|| View::own(&a, app.now().date_naive()));
                 view.group = Some(group);
                 view.screen = Screen::Schedule;
-                app.show(&a, &view, None, false).await?;
+                app.show(&a, &view, Some(MessageId(message_id)), false)
+                    .await?;
                 app.pending_groups.invalidate(&id).await;
                 return Ok(());
             }

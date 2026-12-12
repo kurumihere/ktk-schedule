@@ -351,6 +351,15 @@ impl Storage {
         Ok(())
     }
 
+    pub async fn has_session(&self, id: i64) -> Result<bool> {
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions WHERE user_id = ?)")
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+
     pub async fn session(&self, id: i64) -> Result<Option<SessionRecord>> {
         let data: Option<String> =
             sqlx::query_scalar("SELECT data FROM sessions WHERE user_id = ?")

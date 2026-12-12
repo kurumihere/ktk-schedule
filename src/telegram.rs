@@ -59,6 +59,7 @@ mod callbacks;
 mod commands;
 mod inline;
 mod keyboard;
+mod menu;
 
 pub use callbacks::handle_callback;
 pub use commands::{handle_message, set_commands};

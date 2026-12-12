@@ -91,6 +91,7 @@ pub fn schedule_keyboard(
         );
         rows.push(vec![button(label, format!("schedule:day:{i}"))]);
     }
+    rows.push(vec![button(tr!(MENU_BUTTON), "menu:home")]);
     Keyboard::new(rows)
 }
 

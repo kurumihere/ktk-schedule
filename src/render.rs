@@ -8,6 +8,8 @@ use std::{
 
 pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
     let mut list = vec![
+        ("menu", tr!(CMD_MENU)),
+        ("help", tr!(CMD_HELP)),
         ("schedule", tr!(CMD_SCHEDULE)),
         ("login", tr!(CMD_LOGIN)),
         ("language", tr!(CMD_LANGUAGE)),

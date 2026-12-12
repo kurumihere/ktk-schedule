@@ -46,8 +46,8 @@ async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
 
 async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> Result<()> {
     let _guard = app.lock_user(id).await;
-    if let Some(lang) = data.strip_prefix("language:").and_then(Language::parse) {
-        return commands::change_language(app, id, lang).await;
+    if data.starts_with("menu:") || data.starts_with("language:") {
+        return menu::open(app, id, Some(message), data).await;
     }
     if !data.starts_with("schedule:") {
         return Ok(());

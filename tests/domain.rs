@@ -628,7 +628,7 @@ fn keyboard_keeps_labels_order_and_callback_data() {
         "📎 Скачать файлы (2)"
     );
     assert_eq!(keyboard["inline_keyboard"][5][0]["text"], "✅ Вт 01.09");
-    assert_eq!(keyboard["inline_keyboard"].as_array().unwrap().len(), 6);
+    assert_eq!(keyboard["inline_keyboard"].as_array().unwrap().len(), 7);
     for row in keyboard["inline_keyboard"].as_array().unwrap() {
         for button in row.as_array().unwrap() {
             assert!(button["callback_data"].as_str().unwrap().len() <= 64);

@@ -72,12 +72,9 @@ async fn the_command_menu_lists_every_command_in_private_chats_only() {
     }
     assert!(!everyone.iter().any(|c| c == "stats" || c == "announce"));
     assert!(everyone.iter().any(|c| c == "language"));
-
+    assert!(everyone.iter().any(|c| c == "menu"));
     assert!(calls[0]["language_code"].is_null());
-    assert_eq!(
-        calls[0]["commands"][0]["description"],
-        "Schedule, optionally with a date, e.g. /schedule 05.11"
-    );
+    assert_eq!(calls[0]["commands"][0]["description"], "Open the main menu");
     let russian = calls
         .iter()
         .find(|call| call["language_code"] == "ru" && call["scope"]["type"] == "all_private_chats")
@@ -85,7 +82,7 @@ async fn the_command_menu_lists_every_command_in_private_chats_only() {
     assert_eq!(names(russian), everyone);
     assert_eq!(
         russian["commands"][0]["description"],
-        "Расписание, можно с датой: /schedule 05.11"
+        "Открыть главное меню"
     );
     let owner = calls
         .iter()
@@ -324,7 +321,7 @@ async fn login_in_a_group_does_not_send_credentials_to_workspace() {
 }
 
 #[tokio::test]
-async fn start_shows_help_and_commands_for_other_bots_are_ignored() {
+async fn start_opens_the_guest_menu_and_commands_for_other_bots_are_ignored() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
@@ -337,7 +334,11 @@ async fn start_shows_help_and_commands_for_other_bots_are_ignored() {
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
     let response: Value = requests[0].body_json().unwrap();
-    assert_eq!(response["text"], ktk_schedule::tr!(HELP));
+    assert!(response["text"].as_str().unwrap().contains("KTK schedule"));
+    assert_eq!(
+        response["reply_markup"]["inline_keyboard"][0][0]["callback_data"],
+        "menu:login"
+    );
 }
 
 #[tokio::test]
@@ -777,6 +778,148 @@ async fn manual_language_overrides_telegram_and_notifications_use_the_saved_choi
         sent_messages(&server).await.last().unwrap()["text"]
             .as_str()
             .unwrap()
-            .contains("/schedule [дата]")
+            .contains("Расписание КТК")
+    );
+}
+
+async fn last_edit(server: &wiremock::MockServer) -> Value {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .rfind(|r| {
+            r.url
+                .path()
+                .to_ascii_lowercase()
+                .ends_with("/editmessagetext")
+        })
+        .unwrap()
+        .body_json()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "user", "password").await.unwrap();
+    let mut request = message(42, "/menu");
+    request.from.as_mut().unwrap().language_code = Some("fr".into());
+    handle_message(app.clone(), request).await.unwrap();
+    let sent = sent_messages(&server).await;
+    assert!(sent[0]["text"].as_str().unwrap().contains("Group 269"));
+    for action in [
+        "menu:settings",
+        "menu:notify:on",
+        "menu:subgroup",
+        "menu:subgroup:all",
+        "menu:home",
+        "menu:tomorrow",
+    ] {
+        handle_callback(app.clone(), callback(42, 100, action))
+            .await
+            .unwrap();
+        assert_eq!(last_edit(&server).await["message_id"], 100);
+    }
+    let a = app.storage.account(42).await.unwrap().unwrap();
+    assert!(a.notify && a.show_all);
+    let view = app.storage.view(42, 100).await.unwrap().unwrap();
+    assert!(view.show_all);
+    assert_eq!(view.date, app.now().date_naive().succ_opt().unwrap());
+    assert!(
+        last_edit(&server).await["reply_markup"]
+            .to_string()
+            .contains("menu:home")
+    );
+    handle_callback(app.clone(), callback(42, 100, "menu:home"))
+        .await
+        .unwrap();
+    assert!(
+        last_edit(&server).await["text"]
+            .as_str()
+            .unwrap()
+            .contains("Notifications on")
+    );
+    assert_eq!(sent_messages(&server).await.len(), 1);
+}
+
+#[tokio::test]
+async fn russian_guest_can_open_login_and_inline_help_without_an_account() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.storage
+        .set_language(42, ktk_schedule::i18n::Language::Ru)
+        .await
+        .unwrap();
+    handle_message(app.clone(), message(42, "/start login"))
+        .await
+        .unwrap();
+    let messages = sent_messages(&server).await;
+    assert!(
+        messages[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("/login логин пароль")
+    );
+    handle_callback(app.clone(), callback(42, 100, "menu:help"))
+        .await
+        .unwrap();
+    let help = last_edit(&server).await;
+    assert!(
+        help["text"]
+            .as_str()
+            .unwrap()
+            .contains("@test_bot 369 1 завтра")
+    );
+    handle_callback(app.clone(), callback(42, 100, "menu:home"))
+        .await
+        .unwrap();
+    assert!(
+        last_edit(&server).await["text"]
+            .as_str()
+            .unwrap()
+            .contains("Расписание КТК")
+    );
+    assert!(college.server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn teacher_menu_skips_subgroups_and_reuses_the_group_prompt() {
+    let college = College::start(true).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "teacher", "password").await.unwrap();
+    handle_message(app.clone(), message(42, "/menu"))
+        .await
+        .unwrap();
+    assert!(
+        sent_messages(&server).await[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Teacher")
+    );
+    handle_callback(app.clone(), callback(42, 100, "menu:settings"))
+        .await
+        .unwrap();
+    assert!(
+        !last_edit(&server).await["reply_markup"]
+            .to_string()
+            .contains("menu:subgroup")
+    );
+    handle_callback(app.clone(), callback(42, 100, "menu:group"))
+        .await
+        .unwrap();
+    assert_eq!(app.pending_groups.get(&42).await, Some(100));
+    handle_message(app.clone(), message(42, "270"))
+        .await
+        .unwrap();
+    assert_eq!(app.pending_groups.get(&42).await, None);
+    assert_eq!(last_edit(&server).await["message_id"], 100);
+    assert_eq!(
+        app.storage.view(42, 100).await.unwrap().unwrap().group,
+        Some(270)
     );
 }

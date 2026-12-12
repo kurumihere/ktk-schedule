@@ -406,6 +406,17 @@ impl App {
         keyboard: InlineKeyboardMarkup,
         view: &View,
     ) -> Result<()> {
+        let message = self.panel(id, message, text, keyboard).await?;
+        self.storage.save_view(id, message.0, view).await
+    }
+
+    pub(crate) async fn panel(
+        &self,
+        id: i64,
+        message: Option<MessageId>,
+        text: &str,
+        keyboard: InlineKeyboardMarkup,
+    ) -> Result<MessageId> {
         let text = render::fit_text(text, 4096);
         let message = if let Some(message) = message {
             match self
@@ -426,6 +437,6 @@ impl App {
                 .await?
                 .id
         };
-        self.storage.save_view(id, message.0, view).await
+        Ok(message)
     }
 }

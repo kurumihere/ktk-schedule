@@ -32,6 +32,7 @@
   "STALE_SCHEDULE": "Website unavailable. Showing a saved copy.",
   "INLINE_LOGIN": "Sign in to the bot",
   "HELP": [
+    "/menu - main menu",
     "/login username password - sign in",
     "/schedule [date] - schedule",
     "/language - language",
@@ -48,7 +49,7 @@
   "CMD_NOTIFY_OFF": "Turn off morning notifications",
   "CMD_LOGOUT": "Sign out and delete data",
   "CMD_MY_ID": "Telegram ID",
-  "CMD_START": "Help",
+  "CMD_START": "Main menu",
   "CMD_STATS": "Statistics",
   "CMD_ANNOUNCE": "Broadcast a message",
   "SIGNED_IN": "Signed in to group {group}, {subgroup}.",
@@ -126,5 +127,25 @@
     "Fri",
     "Sat",
     "Sun"
-  ]
+  ],
+  "CMD_MENU": "Open the main menu",
+  "CMD_HELP": "Command help",
+  "TITLE": "📅 KTK schedule",
+  "WELCOME": "Sign in with your college account to view your schedule.",
+  "LOGIN_BUTTON": "🔐 Sign in",
+  "LOGIN_GUIDE": "🔐 College sign-in",
+  "LOGIN_DETAILS": "Send the command as one message in this chat. The bot will delete the message containing your password before signing in.",
+  "LOGIN_EXAMPLE": "/login username password",
+  "MENU_BUTTON": "Main menu",
+  "LANGUAGE_BUTTON": "🌐 Language",
+  "HELP_BUTTON": "❓ Help",
+  "SETTINGS": "⚙️ Settings",
+  "SCHEDULE_BUTTON": "📅 Schedule",
+  "TOMORROW": "Tomorrow",
+  "TEACHER": "👤 Teacher",
+  "NOTIFY_ENABLED": "🔔 Notifications on",
+  "NOTIFY_DISABLED": "🔕 Notifications off",
+  "CHOOSE_SUBGROUP": "👥 Choose a subgroup",
+  "INLINE_GUIDE": "Share a schedule in any chat using @{bot}.",
+  "INLINE_EXAMPLE": "For example, @{bot} 369 1 tomorrow shows tomorrow's schedule for group 369, subgroup 1."
 }
