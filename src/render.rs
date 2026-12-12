@@ -6,80 +6,43 @@ use std::{
     fmt::Write,
 };
 
-// Every message the bot sends lives here: short, neutral, no greetings, no addressing.
-pub const HELP: &str = "\
-/login логин пароль - вход
-/schedule [дата] - расписание
-/notify_on, /notify_off - утренняя рассылка
-/logout - выход и удаление данных
-
-В любом чате: @ktk45_schedule_bot 369 1 [дата, чт, завтра] - группа 369, 1 подгруппа";
-
-/// Telegram's command menu ("/" button) in private chats: name without the slash, description.
-pub const COMMANDS: [(&str, &str); 7] = [
-    ("schedule", "Расписание, можно с датой: /schedule 05.11"),
-    ("login", "Вход: /login логин пароль"),
-    ("notify_on", "Включить утреннюю рассылку"),
-    ("notify_off", "Выключить утреннюю рассылку"),
-    ("logout", "Выход и удаление данных"),
-    ("my_id", "Telegram ID"),
-    ("start", "Справка"),
-];
-/// Added to the menu in the owner's chat only.
-pub const OWNER_COMMANDS: [(&str, &str); 2] =
-    [("stats", "Статистика"), ("announce", "Рассылка всем")];
-
-pub const LOGIN_FIRST: &str = "Нужен вход: /login логин пароль";
-/// The site ended the session; with no stored password only the user can sign in again.
-pub const LOGIN_AGAIN: &str = "Сессия истекла. Нужен вход: /login логин пароль";
-pub const LOGIN_USAGE: &str = "Формат: /login логин пароль";
-pub const LOGIN_CANCELLED: &str = "Вход отменён: сообщение с паролем не удалось удалить.";
-pub const LOGIN_REJECTED: &str = "Неверный логин или пароль.";
-pub const SITE_DOWN: &str = "Сайт недоступен.";
-pub const TOO_MANY_LOGINS: &str = "Слишком много попыток входа.";
-pub const TOO_MANY_REQUESTS: &str = "Слишком много запросов.";
-pub const LOGGED_OUT: &str = "Выход выполнен, данные удалены.";
-pub const PRIVATE_ONLY: &str = "Только в личном чате с ботом.";
-pub const FOREIGN_BUTTONS: &str = "Кнопки только для владельца, в личном чате.";
-pub const STALE_MESSAGE: &str = "Сообщение устарело: /schedule";
-pub const REQUEST_FAILED: &str = "Не удалось выполнить запрос.";
-pub const SCHEDULE_FAILED: &str = "Не удалось получить расписание.";
-pub const TIMEOUT: &str = "Сайт не ответил вовремя.";
-pub const DATE_FORMAT: &str = "Формат даты: 01.09 или 2026-09-01.";
-pub const NOTIFY_ON: &str = "Утренняя рассылка включена.";
-pub const NOTIFY_OFF: &str = "Утренняя рассылка выключена.";
-pub const GROUP_PROMPT: &str = "Номер группы, например 269:";
-pub const GROUP_FORMAT: &str = "Номер группы - число, например 269.";
-pub const UNKNOWN_COMMAND: &str = "Неизвестная команда. Список: /start";
-pub const NO_ACCESS: &str = "Нет доступа.";
-pub const ANNOUNCE_HINT: &str = "Рассылка: /announce ответом на сообщение.";
-pub const ANNOUNCE_USAGE: &str = "Формат: /announce текст, или /announce ответом на сообщение.";
-pub const ANNOUNCE_OFF: &str = "Рассылка отключена: не задан OWNER_TELEGRAM_ID.";
-pub const NO_RECIPIENTS: &str = "Получателей нет.";
-pub const NO_FILES: &str = "Файлов нет.";
-pub const FILES_OFFLINE: &str = "Файлы недоступны: сайт не отвечает.";
-pub const FILES_HEADER: &str = "📎 Файлы:";
-pub const NO_PAIRS_THIS_WEEK: &str = "Пар на неделе нет.";
-pub const STALE_SCHEDULE: &str = "Сайт недоступен, сохранённая версия.";
-/// Inline mode: the button above empty results when the user has no site session.
-pub const INLINE_LOGIN: &str = "Нужен вход в боте";
+pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
+    let mut list = vec![
+        ("schedule", tr!(CMD_SCHEDULE)),
+        ("login", tr!(CMD_LOGIN)),
+        ("language", tr!(CMD_LANGUAGE)),
+        ("notify_on", tr!(CMD_NOTIFY_ON)),
+        ("notify_off", tr!(CMD_NOTIFY_OFF)),
+        ("logout", tr!(CMD_LOGOUT)),
+        ("my_id", tr!(CMD_MY_ID)),
+        ("start", tr!(CMD_START)),
+    ];
+    if owner {
+        list.extend([("stats", tr!(CMD_STATS)), ("announce", tr!(CMD_ANNOUNCE))]);
+    }
+    list
+}
 
 /// Inline mode: the group of a result and the message header, e.g. "Группа 369, 1 подгруппа".
 pub fn inline_title(group: i64, view: &View) -> String {
     let subgroup = if view.show_all {
-        "обе подгруппы"
+        tr!(SUB_BOTH)
     } else {
         subgroup_label(&view.subgroup)
     };
-    format!("Группа {group}, {subgroup}")
+    tr!(INLINE_TITLE, group = group, subgroup = subgroup)
 }
 
 /// Inline mode: a result's day, e.g. "Чт 05.11" or "Сегодня, Вт 03.11".
 pub fn inline_day(date: NaiveDate, today: bool) -> String {
     format!(
         "{}{} {}",
-        if today { "Сегодня, " } else { "" },
-        DAYS[date.weekday().num_days_from_monday() as usize],
+        if today {
+            format!("{}, ", tr!(TODAY))
+        } else {
+            String::new()
+        },
+        tr!(DAYS)[date.weekday().num_days_from_monday() as usize],
         date.format("%d.%m")
     )
 }
@@ -91,36 +54,40 @@ pub fn shared_header(group: i64, view: &View) -> String {
 
 pub fn signed_in(account: &crate::storage::Account) -> String {
     if account.teacher_hash.is_empty() {
-        format!(
-            "Вход выполнен: группа {}, {}.",
-            account.group_id,
-            subgroup_label(&account.subgroup)
+        tr!(
+            SIGNED_IN,
+            group = account.group_id,
+            subgroup = subgroup_label(&account.subgroup)
         )
     } else {
-        "Вход выполнен: преподаватель.".into()
+        tr!(TEACHER_SIGNED_IN).into()
     }
 }
 
 pub fn stats(users: i64, notify: i64, sessions: u64, uptime_seconds: u64, tz: Tz) -> String {
-    format!(
-        "📊 Статистика\nПользователи: {users}\nРассылка: {notify}\nСессии в памяти: {sessions}\nАптайм: {}\nЧасовой пояс: {tz}",
-        uptime(uptime_seconds)
+    tr!(
+        STATS,
+        users = users,
+        notify = notify,
+        sessions = sessions,
+        uptime = uptime(uptime_seconds),
+        tz = tz
     )
 }
 
 pub fn announce_done(sent: usize, failed: usize) -> String {
-    format!("Доставлено: {sent}, ошибок: {failed}.")
+    tr!(ANNOUNCE_DONE, sent = sent, failed = failed)
 }
 
 pub fn file_failed(name: &str) -> String {
-    format!("Не удалось получить файл \"{name}\".")
+    tr!(FILE_FAILED, name = name)
 }
 
 fn no_pairs_note(date: Option<NaiveDate>, today: bool) -> &'static str {
     match (date.map(|d| d.weekday()), today) {
-        (Some(chrono::Weekday::Sun), true) => "Сегодня выходной.",
-        (Some(chrono::Weekday::Sun), false) => "Пар нет, выходной.",
-        _ => "Пар нет.",
+        (Some(chrono::Weekday::Sun), true) => tr!(TODAY_OFF),
+        (Some(chrono::Weekday::Sun), false) => tr!(DAY_OFF),
+        _ => tr!(NO_CLASSES),
     }
 }
 
@@ -133,24 +100,8 @@ pub fn no_pairs(date: NaiveDate, today: bool) -> String {
 }
 
 pub fn group_header(group: i64) -> String {
-    format!("📋 Группа {group}\n\n")
+    format!("📋 {}\n\n", tr!(GROUP_HEADER, group = group))
 }
-
-const MONTHS: [&str; 12] = [
-    "января",
-    "февраля",
-    "марта",
-    "апреля",
-    "мая",
-    "июня",
-    "июля",
-    "августа",
-    "сентября",
-    "октября",
-    "ноября",
-    "декабря",
-];
-const DAYS: [&str; 7] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 /// Academic week number with the Monday and Saturday it spans.
 fn academic_week(date: NaiveDate) -> (i64, NaiveDate, NaiveDate) {
@@ -162,23 +113,22 @@ fn academic_week(date: NaiveDate) -> (i64, NaiveDate, NaiveDate) {
 
 pub fn week_label(date: NaiveDate) -> String {
     let (number, start, end) = academic_week(date);
-    format!(
-        "Неделя {number} (с {:02} {} по {:02} {})",
-        start.day(),
-        MONTHS[start.month0() as usize],
-        end.day(),
-        MONTHS[end.month0() as usize]
+    let label = |d: NaiveDate| format!("{:02} {}", d.day(), tr!(MONTHS)[d.month0() as usize]);
+    tr!(
+        WEEK,
+        number = number,
+        start = label(start),
+        end = label(end)
     )
 }
 
 pub fn short_week_label(date: NaiveDate) -> String {
     let (number, start, end) = academic_week(date);
-    format!(
-        "Неделя {number} ({:02}.{:02} - {:02}.{:02})",
-        start.day(),
-        start.month(),
-        end.day(),
-        end.month()
+    tr!(
+        SHORT_WEEK,
+        number = number,
+        start = start.format("%d.%m"),
+        end = end.format("%d.%m")
     )
 }
 
@@ -187,7 +137,7 @@ pub fn short_day(day: &ScheduleDay, tz: Tz) -> String {
         .map(|d| {
             format!(
                 "{} {}",
-                DAYS[d.weekday().num_days_from_monday() as usize],
+                tr!(DAYS)[d.weekday().num_days_from_monday() as usize],
                 d.format("%d.%m")
             )
         })
@@ -202,22 +152,25 @@ pub struct Assets {
 
 pub fn duration(seconds: i64) -> String {
     let minutes = ((seconds + 30) / 60).max(0);
+    let (hour, minute) = (tr!(HOUR), tr!(MINUTE));
     match (minutes / 60, minutes % 60) {
-        (0, m) => format!("{m} мин"),
-        (h, 0) => format!("{h} ч"),
-        (h, m) => format!("{h} ч {m} мин"),
+        (0, m) => format!("{m} {minute}"),
+        (h, 0) => format!("{h} {hour}"),
+        (h, m) => format!("{h} {hour} {m} {minute}"),
     }
 }
 
 pub fn uptime(seconds: u64) -> String {
     let mins = seconds / 60;
+    let mut parts = Vec::new();
     if mins >= 1440 {
-        format!("{}д {}ч {}мин", mins / 1440, mins % 1440 / 60, mins % 60)
-    } else if mins >= 60 {
-        format!("{}ч {}мин", mins / 60, mins % 60)
-    } else {
-        format!("{mins}мин")
+        parts.push(format!("{}{}", mins / 1440, tr!(DAY)));
     }
+    if mins >= 60 {
+        parts.push(format!("{}{}", mins % 1440 / 60, tr!(HOUR)));
+    }
+    parts.push(format!("{}{}", mins % 60, tr!(MINUTE)));
+    parts.join(" ")
 }
 
 pub fn mark(value: i64, absence: &HashMap<i64, String>) -> String {
@@ -312,7 +265,14 @@ pub fn schedule(
     let label = date
         .map(|d| d.format("%d.%m.%Y").to_string())
         .unwrap_or_else(|| day.date.clone());
-    let mut out = format!("📅 {}{label}\n\n", if today { "Сегодня - " } else { "" });
+    let mut out = format!(
+        "📅 {}{label}\n\n",
+        if today {
+            format!("{} - ", tr!(TODAY))
+        } else {
+            String::new()
+        }
+    );
     let subjects = visible_subjects_scoped(day, view, teacher, is_personal);
     let last = subjects
         .iter()
@@ -343,14 +303,14 @@ pub fn schedule(
         let items: Vec<_> = subjects.iter().filter(|s| s.pair == pair).collect();
         let slot = times.get(&pair);
         let write_pair_header = |out: &mut String| {
-            write!(out, "{pair} пара").unwrap();
+            out.push_str(&tr!(PAIR, pair = pair));
             if let Some((start, end)) = slot {
-                write!(out, " [{} мин]", end - start).unwrap();
+                write!(out, " [{} {}]", end - start, tr!(MINUTE)).unwrap();
             }
         };
         if items.is_empty() {
             write_pair_header(&mut out);
-            out.push_str(" - пусто\n");
+            writeln!(out, " - {}", tr!(EMPTY)).unwrap();
             write_time(&mut out, slot, false, now);
             out.push('\n');
         }
@@ -372,7 +332,7 @@ pub fn schedule(
             }
             if !teacher {
                 if s.appraisal != 0 || matches!(s.mark, 128 | 256) {
-                    out.push_str("📊 Оценка: ");
+                    write!(out, "📊 {}: ", tr!(GRADE)).unwrap();
                     if s.appraisal != 0 {
                         write!(out, "{}", s.appraisal).unwrap();
                     }
@@ -382,18 +342,21 @@ pub fn schedule(
                     out.push('\n');
                 }
                 if s.mark != 0 && !matches!(s.mark, 128 | 256) {
-                    writeln!(out, "📊 Отметка: {}", mark(s.mark, &refs.absence)).unwrap();
+                    writeln!(out, "📊 {}: {}", tr!(MARK), mark(s.mark, &refs.absence)).unwrap();
                 }
                 if !s.teacher.is_empty() {
                     writeln!(out, "👤 {}", s.teacher).unwrap();
                 }
             } else if !s.group.is_empty() {
-                writeln!(out, "👥 Группа: {}", s.group).unwrap();
+                writeln!(out, "👥 {}: {}", tr!(GROUP), s.group).unwrap();
             }
-            if s.lecture_hall > 0 || refs.halls.contains_key(&s.lecture_hall) {
+            if s.extended_data.remote {
+                writeln!(out, "🏫 {}: {}", tr!(ROOM), tr!(ONLINE)).unwrap();
+            } else if s.lecture_hall > 0 || refs.halls.contains_key(&s.lecture_hall) {
                 writeln!(
                     out,
-                    "🏫 Кабинет: {}",
+                    "🏫 {}: {}",
+                    tr!(ROOM),
                     refs.halls
                         .get(&s.lecture_hall)
                         .filter(|h| !h.number.is_empty())
@@ -403,19 +366,23 @@ pub fn schedule(
                 .unwrap();
             }
             let h = &s.extra_data.homework;
-            for (label, value) in [("Задание", &h.task), ("Вебинар", &h.webinar)] {
+            for (label, value) in [(tr!(TASK), &h.task), (tr!(WEBINAR), &h.webinar)] {
                 if let Some(value) = value.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                     writeln!(out, "{label}: {value}").unwrap();
                 }
             }
             let n = h.files.len();
             if n > 0 {
-                let suffix = if n % 10 == 1 && n % 100 != 11 {
-                    "файл"
+                let suffix = if n == 1
+                    || (crate::i18n::current() == crate::i18n::Language::Ru
+                        && n % 10 == 1
+                        && n % 100 != 11)
+                {
+                    tr!(FILE_ONE)
                 } else if (2..=4).contains(&(n % 10)) && !(10..20).contains(&(n % 100)) {
-                    "файла"
+                    tr!(FILE_FEW)
                 } else {
-                    "файлов"
+                    tr!(FILE_MANY)
                 };
                 writeln!(out, "📎 {n} {suffix}").unwrap();
                 if n <= 20 {
@@ -430,7 +397,7 @@ pub fn schedule(
                     .get(&s.extra_data.sheet)
                     .filter(|id| **id > 0)
             {
-                out.push_str("📤 1 файл (моя работа)\n");
+                writeln!(out, "📤 {}", tr!(SUBMISSION)).unwrap();
                 write_filename(&mut out, *id, assets);
             }
             out.push('\n');
@@ -481,13 +448,21 @@ fn write_time(out: &mut String, time: Option<&(i64, i64)>, today: bool, now: Dat
         if seconds > start * 60 && seconds < end * 60 {
             writeln!(
                 out,
-                "⏳ идёт {}, осталось {}",
-                duration(seconds - start * 60),
-                duration(end * 60 - seconds)
+                "⏳ {}",
+                tr!(
+                    IN_PROGRESS,
+                    elapsed = duration(seconds - start * 60),
+                    remaining = duration(end * 60 - seconds)
+                )
             )
             .unwrap();
         } else if seconds < start * 60 && start * 60 - seconds <= 3600 {
-            writeln!(out, "⏳ начнётся через {}", duration(start * 60 - seconds)).unwrap();
+            writeln!(
+                out,
+                "⏳ {}",
+                tr!(STARTS_IN, time = duration(start * 60 - seconds))
+            )
+            .unwrap();
         }
     }
 }

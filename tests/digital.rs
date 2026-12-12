@@ -205,7 +205,6 @@ mod app {
     use ktk_schedule::{
         app::login_required,
         model::View,
-        render,
         telegram::handle_message,
         workspace::{DEFAULT_DIGITAL_LOGOUT, DEFAULT_DIGITAL_SIGN_IN},
     };
@@ -302,7 +301,7 @@ mod app {
             .unwrap();
         assert_eq!(
             sent_texts(&telegram).await.last().unwrap(),
-            render::LOGIN_AGAIN
+            ktk_schedule::tr!(LOGIN_AGAIN)
         );
         // Signing in again restores everything.
         let account = app.sign_in(42, "1000204", "secret").await.unwrap();
@@ -395,7 +394,10 @@ mod app {
             [42]
         );
         app.notify_one(42, today).await.unwrap();
-        assert_eq!(sent_texts(&telegram).await, [render::LOGIN_AGAIN]);
+        assert_eq!(
+            sent_texts(&telegram).await,
+            [ktk_schedule::tr!(LOGIN_AGAIN)]
+        );
         let tomorrow = today.succ_opt().unwrap();
         assert!(
             app.storage

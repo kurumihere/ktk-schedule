@@ -20,7 +20,7 @@ fn date() -> NaiveDate {
 }
 
 fn inline(id: i64, query: &str) -> InlineQuery {
-    serde_json::from_value(json!({"id":"inline-test","from":{"id":id,"is_bot":false,"first_name":"Test"},"query":query,"offset":""})).unwrap()
+    serde_json::from_value(json!({"id":"inline-test","from":{"id":id,"is_bot":false,"first_name":"Test","language_code":"ru"},"query":query,"offset":""})).unwrap()
 }
 
 async fn inline_answer(server: &wiremock::MockServer) -> Value {
@@ -39,7 +39,8 @@ async fn inline_answer(server: &wiremock::MockServer) -> Value {
 async fn the_command_menu_lists_every_command_in_private_chats_only() {
     let college = College::start(false).await;
     let server = telegram_server().await;
-    let app = app(&college, &server).await;
+    let mut app = app(&college, &server).await;
+    app.config.owner_id = 42;
     ktk_schedule::telegram::set_commands(&app).await.unwrap();
     let calls: Vec<Value> = server
         .received_requests()
@@ -70,11 +71,27 @@ async fn the_command_menu_lists_every_command_in_private_chats_only() {
         assert!(everyone.iter().any(|c| c == command), "{command}");
     }
     assert!(!everyone.iter().any(|c| c == "stats" || c == "announce"));
-    // The owner's chat adds the owner tools.
-    if let Some(owner) = calls.get(1) {
-        assert_eq!(owner["scope"]["type"], "chat");
-        assert!(names(owner).iter().any(|c| c == "announce"));
-    }
+    assert!(everyone.iter().any(|c| c == "language"));
+
+    assert!(calls[0]["language_code"].is_null());
+    assert_eq!(
+        calls[0]["commands"][0]["description"],
+        "Schedule, optionally with a date, e.g. /schedule 05.11"
+    );
+    let russian = calls
+        .iter()
+        .find(|call| call["language_code"] == "ru" && call["scope"]["type"] == "all_private_chats")
+        .unwrap();
+    assert_eq!(names(russian), everyone);
+    assert_eq!(
+        russian["commands"][0]["description"],
+        "Расписание, можно с датой: /schedule 05.11"
+    );
+    let owner = calls
+        .iter()
+        .find(|call| call["scope"]["type"] == "chat" && call["language_code"].is_null())
+        .unwrap();
+    assert!(names(owner).iter().any(|c| c == "announce"));
 }
 
 #[tokio::test]
@@ -303,11 +320,11 @@ async fn login_in_a_group_does_not_send_credentials_to_workspace() {
     assert!(college.server.received_requests().await.unwrap().is_empty());
     let requests = server.received_requests().await.unwrap();
     let response: Value = requests[0].body_json().unwrap();
-    assert_eq!(response["text"], ktk_schedule::render::PRIVATE_ONLY);
+    assert_eq!(response["text"], ktk_schedule::tr!(PRIVATE_ONLY));
 }
 
 #[tokio::test]
-async fn start_keeps_the_help_text_and_commands_for_other_bots_are_ignored() {
+async fn start_shows_help_and_commands_for_other_bots_are_ignored() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
@@ -320,7 +337,7 @@ async fn start_keeps_the_help_text_and_commands_for_other_bots_are_ignored() {
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
     let response: Value = requests[0].body_json().unwrap();
-    assert_eq!(response["text"], ktk_schedule::render::HELP);
+    assert_eq!(response["text"], ktk_schedule::tr!(HELP));
 }
 
 #[tokio::test]
@@ -337,7 +354,7 @@ async fn login_stops_if_the_credential_message_cannot_be_deleted() {
     .mount(&server)
     .await;
     let app = Arc::new(app(&college, &server).await);
-    handle_message(app.clone(), message(42, "/login user password"))
+    handle_message(app.clone(), message(42, "/login user test-secret-794"))
         .await
         .unwrap();
     assert!(college.server.received_requests().await.unwrap().is_empty());
@@ -349,8 +366,13 @@ async fn login_stops_if_the_credential_message_cannot_be_deleted() {
         .unwrap()
         .body_json()
         .unwrap();
-    assert_eq!(response["text"], ktk_schedule::render::LOGIN_CANCELLED);
-    assert!(!response["text"].as_str().unwrap().contains("password"));
+    assert_eq!(response["text"], ktk_schedule::tr!(LOGIN_CANCELLED));
+    assert!(
+        !response["text"]
+            .as_str()
+            .unwrap()
+            .contains("test-secret-794")
+    );
 }
 
 #[tokio::test]
@@ -443,7 +465,7 @@ async fn offline_schedule_keeps_hall_names_and_lesson_times() {
         })
         .collect();
     assert_eq!(texts.len(), 2);
-    assert!(texts[1].starts_with(ktk_schedule::render::STALE_SCHEDULE));
+    assert!(texts[1].starts_with(ktk_schedule::tr!(STALE_SCHEDULE)));
     for text in &texts {
         assert!(text.contains("18А"), "{text}");
         assert!(text.contains("08:00 - 09:30"), "{text}");
@@ -501,7 +523,7 @@ async fn day_buttons_step_through_calendar_days_including_days_off() {
         .unwrap();
     let text = edit["text"].as_str().unwrap();
     assert!(text.contains("01.11.2026"), "{text}");
-    assert!(text.ends_with("Пар нет, выходной."), "{text}");
+    assert!(text.ends_with("Day off. No classes."), "{text}");
     let sunday = app.storage.view(42, 100).await.unwrap().unwrap();
     assert_eq!(sunday.date, NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
     handle_callback(app.clone(), callback(42, 100, "schedule:prev"))
@@ -546,7 +568,7 @@ async fn sunday_in_an_empty_week_is_shown_as_a_day_off() {
         .unwrap();
     let text = msg["text"].as_str().unwrap();
     assert!(text.contains("01.11.2026"), "{text}");
-    assert!(text.ends_with("Пар нет, выходной."), "{text}");
+    assert!(text.ends_with("Day off. No classes."), "{text}");
     assert_eq!(
         app.storage.view(42, 100).await.unwrap().unwrap().date,
         sunday
@@ -579,7 +601,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
             body["text"].as_str().unwrap().to_owned()
         })
         .collect();
-    assert_eq!(texts, ["Нет доступа."]);
+    assert_eq!(texts, ["Access denied."]);
     // In a private chat the owner still gets the statistics.
     handle_message(app.clone(), message(42, "/stats"))
         .await
@@ -592,7 +614,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         .unwrap()
         .body_json()
         .unwrap();
-    assert!(last["text"].as_str().unwrap().starts_with("📊 Статистика"));
+    assert!(last["text"].as_str().unwrap().starts_with("📊 Statistics"));
 }
 
 #[tokio::test]
@@ -635,4 +657,126 @@ async fn week_navigation_respects_the_date_limit_in_both_directions() {
         assert!(matches!(outcome, CallbackOutcome::Done));
         assert_eq!(view.date, date);
     }
+}
+
+async fn sent_messages(server: &wiremock::MockServer) -> Vec<Value> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path().to_ascii_lowercase().ends_with("/sendmessage"))
+        .map(|r| r.body_json().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
+    use ktk_schedule::i18n::Language;
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let mut request = message(42, "/language");
+    request.from.as_mut().unwrap().language_code = Some("en-GB".into());
+    handle_message(app.clone(), request).await.unwrap();
+    let sent = sent_messages(&server).await;
+    assert!(
+        sent[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Choose a language")
+    );
+    let buttons = &sent[0]["reply_markup"]["inline_keyboard"][0];
+    assert_eq!(buttons[0]["callback_data"], "language:ru");
+    assert_eq!(buttons[1]["callback_data"], "language:en");
+    handle_callback(app.clone(), callback(43, 100, "language:en"))
+        .await
+        .unwrap();
+    assert_eq!(app.storage.language(42).await.unwrap(), None);
+    handle_callback(app.clone(), callback(42, 100, "language:en"))
+        .await
+        .unwrap();
+    assert_eq!(app.storage.language(42).await.unwrap(), Some(Language::En));
+    assert!(app.storage.account(42).await.unwrap().is_none());
+    handle_message(app.clone(), message(42, "/schedule"))
+        .await
+        .unwrap();
+    assert_eq!(
+        sent_messages(&server).await.last().unwrap()["text"],
+        "Sign in with /login username password"
+    );
+    app.sign_in(42, "user", "password").await.unwrap();
+    handle_message(app.clone(), message(42, "/schedule 01.09.2026"))
+        .await
+        .unwrap();
+    let sent = sent_messages(&server).await;
+    let schedule = sent.last().unwrap();
+    assert!(
+        schedule["text"]
+            .as_str()
+            .unwrap()
+            .contains("Иванова Анна Петровна")
+    );
+    assert!(
+        schedule["text"]
+            .as_str()
+            .unwrap()
+            .contains("Class 1 [90 min] - Personal")
+    );
+    assert_eq!(
+        schedule["reply_markup"]["inline_keyboard"][0][1]["text"],
+        "Week 1 (31 August - 05 September)"
+    );
+    handle_inline(app.clone(), inline(42, "270 1 01.09.2026"))
+        .await
+        .unwrap();
+    let answer = inline_answer(&server).await;
+    assert_eq!(answer["results"][1]["description"], "Group 270, Subgroup 1");
+    assert!(
+        answer["results"][1]["title"]
+            .as_str()
+            .unwrap()
+            .ends_with("Tue 01.09")
+    );
+    handle_message(app.clone(), message(42, "/logout"))
+        .await
+        .unwrap();
+    assert_eq!(app.storage.language(42).await.unwrap(), None);
+    assert_eq!(
+        sent_messages(&server).await.last().unwrap()["text"],
+        "Signed out. Your data has been deleted."
+    );
+}
+
+#[tokio::test]
+async fn manual_language_overrides_telegram_and_notifications_use_the_saved_choice() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "user", "password").await.unwrap();
+    handle_message(app.clone(), message(42, "/language en"))
+        .await
+        .unwrap();
+    handle_message(app.clone(), message(42, "/notify_on"))
+        .await
+        .unwrap();
+    app.notify_one(42, date()).await.unwrap();
+    assert!(
+        sent_messages(&server).await.last().unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains("Grade: 5")
+    );
+    handle_message(app.clone(), message(42, "/language ru"))
+        .await
+        .unwrap();
+    let mut start = message(42, "/start");
+    start.from.as_mut().unwrap().language_code = Some("en".into());
+    handle_message(app, start).await.unwrap();
+    assert!(
+        sent_messages(&server).await.last().unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains("/schedule [дата]")
+    );
 }

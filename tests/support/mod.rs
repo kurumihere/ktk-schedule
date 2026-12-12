@@ -386,6 +386,7 @@ pub async fn telegram_server() -> MockServer {
         "answerinlinequery",
         "deletemessage",
         "setmycommands",
+        "deletemycommands",
     ] {
         Mock::given(path_regex(format!("(?i)/bot123456:TEST/{method}")))
             .respond_with(

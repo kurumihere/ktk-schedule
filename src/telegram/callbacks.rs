@@ -1,11 +1,16 @@
 use super::*;
 
 pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> {
+    let lang = language(&app, &query.from).await;
+    lang.scope(handle_localized(app, query)).await
+}
+
+async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
     let Some(message) = query.message.as_ref() else {
         let _ = app
             .bot
             .answer_callback_query(query.id)
-            .text(render::STALE_MESSAGE)
+            .text(tr!(STALE_MESSAGE))
             .await;
         return Ok(());
     };
@@ -13,7 +18,7 @@ pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> 
     if !message.chat().is_private() || query.from.id.0 as i64 != id {
         app.bot
             .answer_callback_query(query.id)
-            .text(render::FOREIGN_BUTTONS)
+            .text(tr!(FOREIGN_BUTTONS))
             .show_alert(true)
             .await?;
         return Ok(());
@@ -22,7 +27,7 @@ pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> 
     if !app.allow(id, false).await {
         return Ok(());
     }
-    let Some(data) = query.data.as_deref().filter(|s| s.starts_with("schedule:")) else {
+    let Some(data) = query.data.as_deref() else {
         return Ok(());
     };
     let work = callback_inner(&app, id, message.id(), data);
@@ -32,7 +37,7 @@ pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> 
             match result {
                 Ok(Ok(())) => (),
                 Ok(Err(error)) => { tracing::warn!(chat_id=id,error=%error,"callback failed"); let _ = app.send(id, failure(&error)).await; }
-                Err(_) => { let _ = app.send(id, render::TIMEOUT).await; }
+                Err(_) => { let _ = app.send(id, tr!(TIMEOUT)).await; }
             }
         }
     }
@@ -41,11 +46,17 @@ pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> 
 
 async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> Result<()> {
     let _guard = app.lock_user(id).await;
+    if let Some(lang) = data.strip_prefix("language:").and_then(Language::parse) {
+        return commands::change_language(app, id, lang).await;
+    }
+    if !data.starts_with("schedule:") {
+        return Ok(());
+    }
     let Some(a) = account(app, id).await? else {
         return Ok(());
     };
     let Some(mut view) = app.storage.view(id, message.0).await? else {
-        app.send(id, render::STALE_MESSAGE).await?;
+        app.send(id, tr!(STALE_MESSAGE)).await?;
         return Ok(());
     };
     let mut refresh = false;
@@ -61,8 +72,8 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
                 app.present(
                     id,
                     Some(message),
-                    render::GROUP_PROMPT,
-                    Keyboard::new(vec![vec![button("↩️ Назад", "schedule:back")]]),
+                    tr!(GROUP_PROMPT),
+                    Keyboard::new(vec![vec![button(tr!(BACK), "schedule:back")]]),
                     &view,
                 )
                 .await?;
@@ -116,7 +127,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
 async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     let loaded = app.load(a, view, false).await?;
     let Some(session) = loaded.session else {
-        app.send(a.id, render::FILES_OFFLINE).await?;
+        app.send(a.id, tr!(FILES_OFFLINE)).await?;
         return Ok(());
     };
     let Some(day) = loaded
@@ -138,7 +149,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
             .chain(assets.submissions.values().copied()),
     )?;
     if ids.is_empty() {
-        app.send(a.id, render::NO_FILES).await?;
+        app.send(a.id, tr!(NO_FILES)).await?;
         return Ok(());
     }
     let caption = |id: i64| {
@@ -148,7 +159,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
             .map(|d| d.caption.clone())
             .unwrap_or_else(|| format!("file_{id}"))
     };
-    let mut list = render::FILES_HEADER.to_string();
+    let mut list = tr!(FILES_HEADER).to_string();
     for id in &ids {
         let name = caption(*id);
         let icon = assets

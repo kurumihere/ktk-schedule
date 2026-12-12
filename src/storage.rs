@@ -1,5 +1,6 @@
 use crate::{
     credentials::Cipher,
+    i18n::Language,
     model::{ReferenceData, ScheduleDay, SessionRecord, View},
 };
 use anyhow::{Result, ensure};
@@ -177,18 +178,59 @@ impl Storage {
         Ok(())
     }
 
-    pub async fn delete_account(&self, id: i64) -> Result<()> {
-        // Foreign keys also remove this user's session, caches and views.
-        sqlx::query("DELETE FROM accounts WHERE user_id = ?")
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
+    pub async fn language(&self, id: i64) -> Result<Option<Language>> {
+        let code: Option<String> =
+            sqlx::query_scalar("SELECT language FROM languages WHERE user_id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(code.as_deref().and_then(Language::parse))
+    }
+
+    pub async fn set_language(&self, id: i64, language: Language) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO languages (user_id, language) VALUES (?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET language = excluded.language",
+        )
+        .bind(id)
+        .bind(language.code())
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
+    pub async fn delete_account(&self, id: i64) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM languages WHERE user_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM accounts WHERE user_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn notification_language(&self, id: i64) -> Result<Language> {
+        let code: Option<String> = sqlx::query_scalar(
+            "SELECT COALESCE(l.language, a.notify_language)
+             FROM accounts a LEFT JOIN languages l USING (user_id) WHERE a.user_id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(code
+            .as_deref()
+            .and_then(Language::parse)
+            .unwrap_or_default())
+    }
+
     pub async fn set_notify(&self, id: i64, enabled: bool) -> Result<()> {
-        sqlx::query("UPDATE accounts SET notify = ? WHERE user_id = ?")
+        sqlx::query("UPDATE accounts SET notify = ?, notify_language = ? WHERE user_id = ?")
             .bind(enabled)
+            .bind(crate::i18n::current().code())
             .bind(id)
             .execute(&self.pool)
             .await?;

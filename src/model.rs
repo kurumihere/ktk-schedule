@@ -447,9 +447,9 @@ pub fn personal_subgroup(value: &str) -> Option<&'static str> {
 
 pub fn subgroup_label(value: &str) -> &'static str {
     match personal_subgroup(value) {
-        Some("left") => "1 подгруппа",
-        Some("right") => "2 подгруппа",
-        _ => "общая",
+        Some("left") => tr!(SUB_ONE),
+        Some("right") => tr!(SUB_TWO),
+        _ => tr!(SUB_COMMON),
     }
 }
 

@@ -41,7 +41,10 @@ pub fn inline_request(query: &str, today: NaiveDate) -> Option<InlineRequest> {
     };
     for word in words {
         let lower = word.to_lowercase();
-        if matches!(lower.as_str(), "группа" | "гр" | "подгруппа" | "подгр") {
+        if matches!(
+            lower.as_str(),
+            "группа" | "гр" | "подгруппа" | "подгр" | "group" | "subgroup"
+        ) {
             continue;
         }
         if matches!(lower.as_str(), "обе" | "все" | "all" | "both") {
@@ -69,6 +72,11 @@ enum Inline {
 /// Inline mode: another group's timetable for any chat, through the asking user's own site
 /// session. Only the `group:` scope is shown, so nothing personal reaches a shared chat.
 pub async fn handle_inline(app: Arc<App>, query: InlineQuery) -> Result<()> {
+    let lang = language(&app, &query.from).await;
+    lang.scope(handle_localized(app, query)).await
+}
+
+async fn handle_localized(app: Arc<App>, query: InlineQuery) -> Result<()> {
     let id = query.from.id.0 as i64;
     let work = inline_inner(&app, id, &query.query);
     let outcome = tokio::select! {
@@ -76,7 +84,7 @@ pub async fn handle_inline(app: Arc<App>, query: InlineQuery) -> Result<()> {
         result = tokio::time::timeout(INLINE_DEADLINE, work) => result,
     };
     let login = InlineQueryResultsButton {
-        text: render::INLINE_LOGIN.into(),
+        text: tr!(INLINE_LOGIN).into(),
         kind: InlineQueryResultsButtonKind::StartParameter("login".into()),
     };
     let answer = app

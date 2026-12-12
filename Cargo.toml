@@ -40,3 +40,6 @@ strip = "debuginfo"
 
 [lints.rust]
 unsafe_code = "forbid"
+
+[build-dependencies]
+serde_json = "1"

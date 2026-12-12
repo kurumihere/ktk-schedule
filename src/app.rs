@@ -30,7 +30,7 @@ pub type Telegram = Throttle<Bot>;
 type ScheduleKey = (i64, u64, String, NaiveDate);
 
 /// The site no longer accepts the account's session. No password is stored, so only the
-/// user can sign in again; handlers answer with `render::LOGIN_AGAIN`.
+/// user can sign in again; handlers answer with `tr!(LOGIN_AGAIN)`.
 #[derive(Debug)]
 pub struct LoginRequired;
 
@@ -328,18 +328,18 @@ pub enum CallbackOutcome {
 /// The reply for a failed request: a lost session needs the user, anything else just failed.
 pub fn failure(error: &anyhow::Error) -> &'static str {
     if login_required(error) {
-        render::LOGIN_AGAIN
+        tr!(LOGIN_AGAIN)
     } else {
-        render::SCHEDULE_FAILED
+        tr!(SCHEDULE_FAILED)
     }
 }
 
 /// The reply for a failed sign-in: wrong credentials, or the site did not answer.
 pub fn login_failure(error: &anyhow::Error) -> &'static str {
     if error.is::<workspace::CredentialsRejected>() {
-        render::LOGIN_REJECTED
+        tr!(LOGIN_REJECTED)
     } else {
-        render::SITE_DOWN
+        tr!(SITE_DOWN)
     }
 }
 

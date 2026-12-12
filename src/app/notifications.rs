@@ -4,6 +4,11 @@ impl App {
     /// Morning message for one subscriber; `background` fans this out.
     pub async fn notify_one(&self, id: i64, today: NaiveDate) -> Result<()> {
         let _guard = self.lock_user(id).await;
+        let language = self.storage.notification_language(id).await?;
+        language.scope(self.notify_localized(id, today)).await
+    }
+
+    async fn notify_localized(&self, id: i64, today: NaiveDate) -> Result<()> {
         let Some(account) = self.storage.account(id).await? else {
             return Ok(());
         };
@@ -16,7 +21,7 @@ impl App {
             // The session ended overnight: say so once. Without a session the account
             // leaves the notification list, so this message is never repeated.
             Err(error) if login_required(&error) => {
-                self.send(id, render::LOGIN_AGAIN).await?;
+                self.send(id, tr!(LOGIN_AGAIN)).await?;
                 return self.storage.mark_notified(id, &today.to_string()).await;
             }
             Err(error) => return Err(error),

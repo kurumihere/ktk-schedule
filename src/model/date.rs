@@ -105,13 +105,20 @@ pub fn parse_day(raw: &str, today: NaiveDate) -> Option<NaiveDate> {
     ];
     let word = raw.trim().trim_end_matches('.').to_lowercase();
     let ahead = match word.as_str() {
-        "сегодня" => 0,
-        "завтра" => 1,
+        "сегодня" | "today" => 0,
+        "завтра" | "tomorrow" => 1,
         "послезавтра" => 2,
         _ => {
-            let weekday = WEEKDAYS.iter().position(|(short, full)| {
-                word == *short || (word.chars().count() >= 3 && full.starts_with(&word))
-            })?;
+            let weekday = WEEKDAYS
+                .iter()
+                .position(|(short, full)| {
+                    word == *short || (word.chars().count() >= 3 && full.starts_with(&word))
+                })
+                .or_else(|| {
+                    word.parse::<chrono::Weekday>()
+                        .ok()
+                        .map(|day| day.num_days_from_monday() as usize)
+                })?;
             (weekday as u32 + 7 - today.weekday().num_days_from_monday()) % 7
         }
     };

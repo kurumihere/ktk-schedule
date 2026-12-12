@@ -558,3 +558,54 @@ async fn only_telegram_accounts_are_counted_and_contacted() {
     assert_eq!(store.notification_ids("2026-09-01").await.unwrap(), [42]);
     assert_eq!(store.counts().await.unwrap(), (1, 1));
 }
+
+#[tokio::test]
+async fn language_survives_restart_and_account_replacement() {
+    use ktk_schedule::i18n::Language;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("languages.db");
+    let store = Storage::open(path.to_str().unwrap(), cipher())
+        .await
+        .unwrap();
+    store.set_language(42, Language::En).await.unwrap();
+    store.close().await;
+    let store = Storage::open(path.to_str().unwrap(), cipher())
+        .await
+        .unwrap();
+    assert_eq!(store.language(42).await.unwrap(), Some(Language::En));
+    assert_eq!(store.language(43).await.unwrap(), None);
+    store
+        .save_account(&account(42), &session("A"))
+        .await
+        .unwrap();
+    store
+        .save_account(&account(42), &session("B"))
+        .await
+        .unwrap();
+    assert_eq!(store.language(42).await.unwrap(), Some(Language::En));
+    store.delete_account(42).await.unwrap();
+    assert_eq!(store.language(42).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn subscriptions_default_to_english_and_respect_telegram_and_manual_preferences() {
+    use ktk_schedule::i18n::Language;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v5.db");
+    let pool = database_at(&path, 5).await;
+    sqlx::query("INSERT INTO accounts(user_id, group_id, personal_subgroup, subgroup, notify) VALUES (42,269,'left','left',1)").execute(&pool).await.unwrap();
+    pool.close().await;
+    let store = Storage::open(path.to_str().unwrap(), cipher())
+        .await
+        .unwrap();
+    assert!(store.account(42).await.unwrap().unwrap().notify);
+    assert_eq!(store.notification_language(42).await.unwrap(), Language::En);
+    Language::Ru
+        .scope(store.set_notify(42, true))
+        .await
+        .unwrap();
+    assert_eq!(store.notification_language(42).await.unwrap(), Language::Ru);
+    assert_eq!(store.language(42).await.unwrap(), None);
+    store.set_language(42, Language::En).await.unwrap();
+    assert_eq!(store.notification_language(42).await.unwrap(), Language::En);
+}

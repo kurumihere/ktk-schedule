@@ -326,7 +326,7 @@ impl App {
                 render::schedule(day, view, &refs, &assets, teacher, is_personal, now)
             }
             _ if loaded.days.is_empty() && view.date.weekday() != chrono::Weekday::Sun => {
-                render::NO_PAIRS_THIS_WEEK.into()
+                tr!(NO_PAIRS_THIS_WEEK).into()
             }
             _ => render::no_pairs(view.date, now.date_naive() == view.date),
         };
@@ -335,7 +335,7 @@ impl App {
             text = format!("{}{text}", render::group_header(group));
         }
         if loaded.stale {
-            text = format!("{}\n\n{text}", render::STALE_SCHEDULE);
+            text = format!("{}\n\n{text}", tr!(STALE_SCHEDULE));
         }
         Ok((text, file_count))
     }
@@ -360,13 +360,13 @@ impl App {
                 render::shared_schedule(day, view, &refs, now)
             }
             _ if loaded.days.is_empty() && view.date.weekday() != chrono::Weekday::Sun => {
-                render::NO_PAIRS_THIS_WEEK.into()
+                tr!(NO_PAIRS_THIS_WEEK).into()
             }
             _ => render::no_pairs(view.date, now.date_naive() == view.date),
         };
         let mut text = format!("{}{text}", render::shared_header(group, view));
         if loaded.stale {
-            text = format!("{}\n\n{text}", render::STALE_SCHEDULE);
+            text = format!("{}\n\n{text}", tr!(STALE_SCHEDULE));
         }
         Ok(text)
     }
@@ -426,7 +426,6 @@ impl App {
                 .await?
                 .id
         };
-        self.storage.save_view(id, message.0, view).await?;
-        Ok(())
+        self.storage.save_view(id, message.0, view).await
     }
 }

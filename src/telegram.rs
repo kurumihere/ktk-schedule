@@ -1,5 +1,6 @@
 use crate::{
     app::{App, CallbackOutcome, command, failure, login_failure, login_required, parse_group_id},
+    i18n::Language,
     model::*,
     render,
     storage::Account,
@@ -15,7 +16,7 @@ use teloxide::{
         BotCommand, BotCommandScope, InlineKeyboardButton as Button,
         InlineKeyboardMarkup as Keyboard, InlineQuery, InlineQueryResult, InlineQueryResultArticle,
         InlineQueryResultsButton, InlineQueryResultsButtonKind, InputFile, InputMessageContent,
-        InputMessageContentText, MessageId,
+        InputMessageContentText, MessageId, User,
     },
 };
 
@@ -38,9 +39,20 @@ fn owner(app: &App, message: &Message) -> bool {
 async fn account(app: &App, id: i64) -> Result<Option<Account>> {
     let a = app.storage.account(id).await?;
     if a.is_none() {
-        app.send(id, render::LOGIN_FIRST).await?;
+        app.send(id, tr!(LOGIN_FIRST)).await?;
     }
     Ok(a)
+}
+
+async fn language(app: &App, user: &User) -> Language {
+    let fallback = Language::from_telegram(user.language_code.as_deref());
+    match app.storage.language(user.id.0 as i64).await {
+        Ok(saved) => saved.unwrap_or(fallback),
+        Err(error) => {
+            tracing::warn!(%error, "could not load language preference");
+            fallback
+        }
+    }
 }
 
 mod callbacks;

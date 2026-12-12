@@ -3,6 +3,7 @@ use chrono_tz::Asia::Yekaterinburg as TZ;
 use ktk_schedule::{
     app::notification_due,
     config::Config,
+    i18n::Language,
     model::*,
     render::{self, Assets},
     storage::Account,
@@ -33,7 +34,7 @@ fn dates_and_academic_weeks_match_the_existing_interface() {
     }
     assert!(parse_date("31.02", date()).is_err());
     assert_eq!(
-        render::week_label(date()),
+        Language::Ru.sync_scope(|| render::week_label(date())),
         "Неделя 1 (с 31 августа по 05 сентября)"
     );
     assert_eq!(
@@ -55,8 +56,8 @@ fn dates_far_from_today_are_rejected_and_week_labels_never_panic() {
     assert!(within_reach(shift(date(), 3650).unwrap(), date()));
     assert!(!within_reach(shift(date(), -3651).unwrap(), date()));
     for extreme in [NaiveDate::MIN, NaiveDate::MAX] {
-        assert!(render::week_label(extreme).starts_with("Неделя "));
-        assert!(render::short_week_label(extreme).starts_with("Неделя "));
+        assert!(render::week_label(extreme).starts_with("Week "));
+        assert!(render::short_week_label(extreme).starts_with("Week "));
     }
 }
 
@@ -480,15 +481,17 @@ fn zero_based_calls_match_website_times_and_durations() {
         ..Default::default()
     };
     let now = TZ.with_ymd_and_hms(2026, 9, 7, 9, 0, 0).unwrap();
-    let text = render::schedule(
-        &day,
-        &View::own(&account(), now.date_naive()),
-        &refs,
-        &Assets::default(),
-        false,
-        false,
-        now,
-    );
+    let text = Language::Ru.sync_scope(|| {
+        render::schedule(
+            &day,
+            &View::own(&account(), now.date_naive()),
+            &refs,
+            &Assets::default(),
+            false,
+            false,
+            now,
+        )
+    });
     for expected in [
         "1 пара [45 мин] - пусто\n⏰ 08:00 - 08:45",
         "2 пара [70 мин] - Second\n⏰ 08:55 - 10:05\n⏳ идёт 5 мин, осталось 1 ч 5 мин",
@@ -547,15 +550,17 @@ fn student_schedule_text_is_preserved() {
         ]),
         submissions: HashMap::from([(7, 11)]),
     };
-    let text = render::schedule(
-        &day,
-        &View::own(&account(), date()),
-        &refs,
-        &assets,
-        false,
-        false,
-        TZ.with_ymd_and_hms(2026, 9, 1, 8, 30, 0).unwrap(),
-    );
+    let text = Language::Ru.sync_scope(|| {
+        render::schedule(
+            &day,
+            &View::own(&account(), date()),
+            &refs,
+            &assets,
+            false,
+            false,
+            TZ.with_ymd_and_hms(2026, 9, 1, 8, 30, 0).unwrap(),
+        )
+    });
     assert_eq!(
         text,
         "📅 Сегодня - 01.09.2026\n\n1 пара [90 мин] - Математика\n⏰ 08:00 - 09:30\n⏳ идёт 30 мин, осталось 1 ч\n📊 Оценка: 5+\n👤 Иванов И. И.\n🏫 Кабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n📎 1 файл\n  • task.pdf\n📤 1 файл (моя работа)\n  • answer.pdf"
@@ -569,15 +574,17 @@ fn teacher_output_omits_personal_grades_and_homework_submissions() {
         submissions: HashMap::from([(7, 11)]),
         ..Default::default()
     };
-    let text = render::schedule(
-        &day,
-        &View::own(&account(), date()),
-        &ReferenceData::default(),
-        &assets,
-        true,
-        false,
-        TZ.with_ymd_and_hms(2026, 9, 2, 12, 0, 0).unwrap(),
-    );
+    let text = Language::Ru.sync_scope(|| {
+        render::schedule(
+            &day,
+            &View::own(&account(), date()),
+            &ReferenceData::default(),
+            &assets,
+            true,
+            false,
+            TZ.with_ymd_and_hms(2026, 9, 2, 12, 0, 0).unwrap(),
+        )
+    });
     assert_eq!(
         text,
         "📅 01.09.2026\n\n1 пара - пусто\n\n2 пара - Math\n👥 Группа: 269\n🏫 Кабинет: 3"
@@ -586,6 +593,7 @@ fn teacher_output_omits_personal_grades_and_homework_submissions() {
 
 #[test]
 fn keyboard_keeps_labels_order_and_callback_data() {
+    Language::Ru.sync_scope(|| {
     // Wednesday has no pairs and gets no button.
     let days: Vec<ScheduleDay> = serde_json::from_value(json!([
         {"Date":"2026-09-01","Subjects":[{"Discipline":"Math","Pair":1}]},
@@ -605,9 +613,9 @@ fn keyboard_keeps_labels_order_and_callback_data() {
     assert_eq!(
         keyboard["inline_keyboard"][0],
         json!([
-            {"text":"⬅️ неделя","callback_data":"schedule:week:prev"},
+            {"text":"<- неделя","callback_data":"schedule:week:prev"},
             {"text":"Неделя 1 (с 31 августа по 05 сентября)","callback_data":"schedule:week:select"},
-            {"text":"неделя ➡️","callback_data":"schedule:week:next"}
+            {"text":"неделя ->","callback_data":"schedule:week:next"}
         ])
     );
     assert_eq!(
@@ -626,6 +634,7 @@ fn keyboard_keeps_labels_order_and_callback_data() {
             assert!(button["callback_data"].as_str().unwrap().len() <= 64);
         }
     }
+    });
 }
 
 #[test]
@@ -713,6 +722,7 @@ fn inline_queries_name_a_group_subgroup_and_date() {
 
 #[test]
 fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
+    Language::Ru.sync_scope(|| {
     let day: ScheduleDay = serde_json::from_value(json!({
         "Date":"2026-09-01T00:00:00Z","CallPreset":1,
         "Subjects":[{"Pair":1,"Discipline":"Math","Appraisal":5,"Mark":2,"Teacher":"Иванов",
@@ -747,6 +757,7 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     );
     assert_eq!(render::inline_day(date(), false), "Вт 01.09");
     assert_eq!(render::inline_day(date(), true), "Сегодня, Вт 01.09");
+    });
 }
 
 #[test]
@@ -920,30 +931,34 @@ fn building_short_code_is_only_shown_when_multiple_buildings_exist_in_the_day() 
         ..Default::default()
     };
 
-    let text_single = render::schedule(
-        &day_single,
-        &View::own(&account(), date()),
-        &refs,
-        &Assets::default(),
-        false,
-        false,
-        TZ.with_ymd_and_hms(2026, 10, 27, 8, 0, 0).unwrap(),
-    );
+    let text_single = Language::Ru.sync_scope(|| {
+        render::schedule(
+            &day_single,
+            &View::own(&account(), date()),
+            &refs,
+            &Assets::default(),
+            false,
+            false,
+            TZ.with_ymd_and_hms(2026, 10, 27, 8, 0, 0).unwrap(),
+        )
+    });
     // Only one physical building ("IT"), so "(IT)" must NOT be shown.
     assert!(text_single.contains("🏫 Кабинет: Дистанционно"));
     assert!(text_single.contains("🏫 Кабинет: 15"));
     assert!(text_single.contains("🏫 Кабинет: 18А"));
     assert!(!text_single.contains("(IT)"));
 
-    let text_multi = render::schedule(
-        &day_multi,
-        &View::own(&account(), date()),
-        &refs,
-        &Assets::default(),
-        false,
-        false,
-        TZ.with_ymd_and_hms(2026, 10, 26, 8, 0, 0).unwrap(),
-    );
+    let text_multi = Language::Ru.sync_scope(|| {
+        render::schedule(
+            &day_multi,
+            &View::own(&account(), date()),
+            &refs,
+            &Assets::default(),
+            false,
+            false,
+            TZ.with_ymd_and_hms(2026, 10, 26, 8, 0, 0).unwrap(),
+        )
+    });
     // Multiple physical buildings ("IT" and "АиВТ-1"), so buildings MUST be shown.
     assert!(text_multi.contains("🏫 Кабинет: 18А (IT)"));
     assert!(text_multi.contains("🏫 Кабинет: 205 (АиВТ-1)"));
@@ -951,104 +966,107 @@ fn building_short_code_is_only_shown_when_multiple_buildings_exist_in_the_day() 
 
 #[test]
 fn bot_texts_stay_short_neutral_and_free_of_promotion() {
-    let account = account();
-    let texts = [
-        render::HELP.to_owned(),
-        render::LOGIN_FIRST.to_owned(),
-        render::LOGIN_AGAIN.to_owned(),
-        render::LOGIN_USAGE.to_owned(),
-        render::LOGIN_CANCELLED.to_owned(),
-        render::LOGIN_REJECTED.to_owned(),
-        render::SITE_DOWN.to_owned(),
-        render::TOO_MANY_LOGINS.to_owned(),
-        render::TOO_MANY_REQUESTS.to_owned(),
-        render::LOGGED_OUT.to_owned(),
-        render::PRIVATE_ONLY.to_owned(),
-        render::FOREIGN_BUTTONS.to_owned(),
-        render::STALE_MESSAGE.to_owned(),
-        render::REQUEST_FAILED.to_owned(),
-        render::SCHEDULE_FAILED.to_owned(),
-        render::TIMEOUT.to_owned(),
-        render::DATE_FORMAT.to_owned(),
-        render::NOTIFY_ON.to_owned(),
-        render::NOTIFY_OFF.to_owned(),
-        render::GROUP_PROMPT.to_owned(),
-        render::GROUP_FORMAT.to_owned(),
-        render::UNKNOWN_COMMAND.to_owned(),
-        render::NO_ACCESS.to_owned(),
-        render::ANNOUNCE_HINT.to_owned(),
-        render::ANNOUNCE_USAGE.to_owned(),
-        render::NO_RECIPIENTS.to_owned(),
-        render::NO_FILES.to_owned(),
-        render::FILES_OFFLINE.to_owned(),
-        render::NO_PAIRS_THIS_WEEK.to_owned(),
-        render::STALE_SCHEDULE.to_owned(),
-        render::signed_in(&account),
-        render::announce_done(3, 1),
-        render::file_failed("task.pdf"),
-        render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap(), false),
-        render::INLINE_LOGIN.to_owned(),
-        render::shared_header(269, &View::own(&account, date())),
-        render::inline_day(date(), true),
-    ];
-    // The "/" menu descriptions follow the same style.
-    let texts: Vec<String> = texts
-        .into_iter()
-        .chain(
-            render::COMMANDS
-                .iter()
-                .chain(&render::OWNER_COMMANDS)
-                .map(|(_, description)| description.to_string()),
-        )
-        .collect();
-    for text in &texts {
-        let lower = format!(" {} ", text.to_lowercase());
-        for word in [
-            "привет",
-            "доброе утро",
-            "пожалуйста",
-            "напиши",
-            "попробуй",
-            "введите",
-            "используй",
-            "рекоменд",
-            "совет",
-            " ты ",
-            " вы ",
-            " ваш",
-            " твой",
-            "💡",
-            "👉",
-        ] {
-            assert!(!lower.contains(word), "{text:?} contains {word:?}");
+    Language::Ru.sync_scope(|| {
+        let account = account();
+        let texts = [
+            ktk_schedule::tr!(HELP).to_owned(),
+            ktk_schedule::tr!(LOGIN_FIRST).to_owned(),
+            ktk_schedule::tr!(LOGIN_AGAIN).to_owned(),
+            ktk_schedule::tr!(LOGIN_USAGE).to_owned(),
+            ktk_schedule::tr!(LOGIN_CANCELLED).to_owned(),
+            ktk_schedule::tr!(LOGIN_REJECTED).to_owned(),
+            ktk_schedule::tr!(SITE_DOWN).to_owned(),
+            ktk_schedule::tr!(TOO_MANY_LOGINS).to_owned(),
+            ktk_schedule::tr!(TOO_MANY_REQUESTS).to_owned(),
+            ktk_schedule::tr!(LOGGED_OUT).to_owned(),
+            ktk_schedule::tr!(PRIVATE_ONLY).to_owned(),
+            ktk_schedule::tr!(FOREIGN_BUTTONS).to_owned(),
+            ktk_schedule::tr!(STALE_MESSAGE).to_owned(),
+            ktk_schedule::tr!(REQUEST_FAILED).to_owned(),
+            ktk_schedule::tr!(SCHEDULE_FAILED).to_owned(),
+            ktk_schedule::tr!(TIMEOUT).to_owned(),
+            ktk_schedule::tr!(DATE_FORMAT).to_owned(),
+            ktk_schedule::tr!(NOTIFY_ON).to_owned(),
+            ktk_schedule::tr!(NOTIFY_OFF).to_owned(),
+            ktk_schedule::tr!(GROUP_PROMPT).to_owned(),
+            ktk_schedule::tr!(GROUP_FORMAT).to_owned(),
+            ktk_schedule::tr!(UNKNOWN_COMMAND).to_owned(),
+            ktk_schedule::tr!(NO_ACCESS).to_owned(),
+            ktk_schedule::tr!(ANNOUNCE_HINT).to_owned(),
+            ktk_schedule::tr!(ANNOUNCE_USAGE).to_owned(),
+            ktk_schedule::tr!(NO_RECIPIENTS).to_owned(),
+            ktk_schedule::tr!(NO_FILES).to_owned(),
+            ktk_schedule::tr!(FILES_OFFLINE).to_owned(),
+            ktk_schedule::tr!(NO_PAIRS_THIS_WEEK).to_owned(),
+            ktk_schedule::tr!(STALE_SCHEDULE).to_owned(),
+            render::signed_in(&account),
+            render::announce_done(3, 1),
+            render::file_failed("task.pdf"),
+            render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap(), false),
+            ktk_schedule::tr!(INLINE_LOGIN).to_owned(),
+            render::shared_header(269, &View::own(&account, date())),
+            render::inline_day(date(), true),
+        ];
+        // The "/" menu descriptions follow the same style.
+        let texts: Vec<String> = texts
+            .into_iter()
+            .chain(
+                render::commands(true)
+                    .iter()
+                    .map(|(_, description)| description.to_string()),
+            )
+            .collect();
+        for text in &texts {
+            let lower = format!(" {} ", text.to_lowercase());
+            for word in [
+                "привет",
+                "доброе утро",
+                "пожалуйста",
+                "напиши",
+                "попробуй",
+                "введите",
+                "используй",
+                "рекоменд",
+                "совет",
+                " ты ",
+                " вы ",
+                " ваш",
+                " твой",
+                "💡",
+                "👉",
+            ] {
+                assert!(!lower.contains(word), "{text:?} contains {word:?}");
+            }
+            assert!(text.chars().count() <= 220, "too long: {text}");
         }
-        assert!(text.chars().count() <= 220, "too long: {text}");
-    }
+    });
 }
 
 #[test]
 fn sunday_without_classes_is_a_day_off() {
-    let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
-    assert!(render::no_pairs(sunday, true).ends_with("Сегодня выходной."));
-    assert!(render::no_pairs(sunday, false).ends_with("Пар нет, выходной."));
-    let keyboard = serde_json::to_value(telegram::schedule_keyboard(
-        &[],
-        &View::own(&account(), sunday),
-        sunday,
-        TZ,
-        0,
-        false,
-        true,
-    ))
-    .unwrap();
-    assert_eq!(
-        keyboard["inline_keyboard"][1],
-        json!([
-            {"text":"⬅️","callback_data":"schedule:prev"},
-            {"text":"🔄 Обновить","callback_data":"schedule:refresh"},
-            {"text":"➡️","callback_data":"schedule:next"}
-        ])
-    );
+    Language::Ru.sync_scope(|| {
+        let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+        assert!(render::no_pairs(sunday, true).ends_with("Сегодня выходной."));
+        assert!(render::no_pairs(sunday, false).ends_with("Пар нет, выходной."));
+        let keyboard = serde_json::to_value(telegram::schedule_keyboard(
+            &[],
+            &View::own(&account(), sunday),
+            sunday,
+            TZ,
+            0,
+            false,
+            true,
+        ))
+        .unwrap();
+        assert_eq!(
+            keyboard["inline_keyboard"][1],
+            json!([
+                {"text":"<-","callback_data":"schedule:prev"},
+                {"text":"🔄 Обновить","callback_data":"schedule:refresh"},
+                {"text":"->","callback_data":"schedule:next"}
+            ])
+        );
+    });
 }
 
 #[test]
@@ -1070,4 +1088,50 @@ fn nullable_records_preserve_wire_names_and_reject_wrong_types() {
     assert!(serde_json::from_value::<Preset>(json!({"ID": "bad"})).is_err());
     assert!(serde_json::from_value::<ScheduleDay>(json!({"Date": null})).is_err());
     assert!(serde_json::from_value::<ExtendedData>(json!({"Remote": null})).is_err());
+}
+
+#[tokio::test]
+async fn language_is_scoped_to_each_request_and_site_content_is_preserved() {
+    let view = View::own(&account(), date());
+    let mut day = ScheduleDay {
+        date: date().to_string(),
+        ..Default::default()
+    };
+    let mut subject = Subject {
+        pair: 1,
+        discipline: "История".into(),
+        teacher: "Иванова А. П.".into(),
+        ..Default::default()
+    };
+    subject.extended_data.remote = true;
+    subject.extra_data.homework.task = Some("Прочитать главу 2".into());
+    subject.extra_data.homework.files = (1..=21).collect();
+    day.subjects.push(subject);
+    let show = || async {
+        tokio::task::yield_now().await;
+        render::schedule(
+            &day,
+            &view,
+            &ReferenceData::default(),
+            &Assets::default(),
+            false,
+            true,
+            TZ.with_ymd_and_hms(2026, 9, 1, 7, 30, 0).unwrap(),
+        )
+    };
+    let (en, ru) = tokio::join!(Language::En.scope(show()), Language::Ru.scope(show()));
+    assert!(en.contains("Class 1 - История"));
+    assert!(en.contains("Assignment: Прочитать главу 2"));
+    assert!(en.contains("Иванова А. П."));
+    assert!(en.contains("21 files"));
+    assert!(en.contains("Room: Online"));
+    assert!(ru.contains("Кабинет: Дистанционно"));
+    assert!(ru.contains("1 пара - История"));
+    assert!(ru.contains("Задание: Прочитать главу 2"));
+    assert!(ru.contains("21 файл"));
+    assert_eq!(parse_day("Tomorrow", date()), date().succ_opt());
+    assert_eq!(parse_day("Thu", date()), parse_day("четверг", date()));
+    assert_eq!(Language::from_telegram(Some("fr")), Language::En);
+    assert_eq!(Language::from_telegram(None), Language::En);
+    assert_eq!(Language::from_telegram(Some("ru-RU")), Language::Ru);
 }

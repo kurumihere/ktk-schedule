@@ -1,34 +1,77 @@
 use super::*;
 
-/// The "/" menu: every command in private chats (the only place they work, golden rule 1),
-/// plus the owner tools in the owner's chat.
-pub async fn set_commands(app: &App) -> Result<()> {
-    let commands = |list: &[(&str, &str)]| -> Vec<BotCommand> {
-        list.iter()
-            .map(|(name, description)| BotCommand::new(*name, *description))
-            .collect()
-    };
-    app.bot
-        .set_my_commands(commands(&render::COMMANDS))
-        .scope(BotCommandScope::AllPrivateChats)
-        .await?;
-    if app.config.owner_id > 0 {
-        let owner: Vec<_> = render::COMMANDS
-            .iter()
-            .chain(&render::OWNER_COMMANDS)
-            .copied()
-            .collect();
-        app.bot
-            .set_my_commands(commands(&owner))
-            .scope(BotCommandScope::Chat {
-                chat_id: ChatId(app.config.owner_id).into(),
-            })
-            .await?;
+fn menu(owner: bool) -> Vec<BotCommand> {
+    render::commands(owner)
+        .into_iter()
+        .map(|(name, description)| BotCommand::new(name, description))
+        .collect()
+}
+
+fn chat_scope(id: i64) -> BotCommandScope {
+    BotCommandScope::Chat {
+        chat_id: ChatId(id).into(),
+    }
+}
+
+// A chat-specific menu takes precedence over the global language menus.
+async fn set_menu(
+    app: &App,
+    scope: BotCommandScope,
+    owner: bool,
+    selected: Option<Language>,
+) -> Result<()> {
+    for language in [Language::En, Language::Ru] {
+        let commands = selected.unwrap_or(language).sync_scope(|| menu(owner));
+        let mut request = app.bot.set_my_commands(commands).scope(scope.clone());
+        if language == Language::Ru {
+            request = request.language_code(language.code());
+        }
+        request.await?;
+        if selected.is_some() && !owner {
+            break;
+        }
     }
     Ok(())
 }
 
+pub async fn set_commands(app: &App) -> Result<()> {
+    set_menu(app, BotCommandScope::AllPrivateChats, false, None).await?;
+    let id = app.config.owner_id;
+    if id > 0 {
+        set_menu(app, chat_scope(id), true, app.storage.language(id).await?).await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn change_language(app: &App, id: i64, lang: Language) -> Result<()> {
+    app.storage.set_language(id, lang).await?;
+    lang.scope(async { app.send(id, tr!(LANGUAGE_SAVED)).await })
+        .await?;
+    if let Err(error) = set_menu(app, chat_scope(id), id == app.config.owner_id, Some(lang)).await {
+        tracing::warn!(%error, "could not update the chat command menu");
+    }
+    Ok(())
+}
+
+pub(super) async fn reset_commands(app: &App, id: i64) -> Result<()> {
+    if id == app.config.owner_id {
+        set_menu(app, chat_scope(id), true, None).await
+    } else {
+        app.bot.delete_my_commands().scope(chat_scope(id)).await?;
+        Ok(())
+    }
+}
+
 pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
+    let lang = match &message.from {
+        Some(user) if private(&message) => language(&app, user).await,
+        Some(user) => Language::from_telegram(user.language_code.as_deref()),
+        None => Language::En,
+    };
+    lang.scope(handle_localized(app, message)).await
+}
+
+async fn handle_localized(app: Arc<App>, message: Message) -> Result<()> {
     let id = message.chat.id.0;
     // A broadcast paces itself through Telegram's limits; only requests get the usual deadline.
     let broadcast = message
@@ -41,9 +84,9 @@ pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
         result = tokio::time::timeout(deadline, work) => {
             match result {
                 Ok(Ok(())) => (),
-                Ok(Err(error)) if login_required(&error) => { let _ = app.send(id, render::LOGIN_AGAIN).await; }
-                Ok(Err(error)) => { tracing::warn!(chat_id=id, error=%error, "message handler failed"); let _ = app.send(id, render::REQUEST_FAILED).await; }
-                Err(_) => { let _ = app.send(id, render::TIMEOUT).await; }
+                Ok(Err(error)) if login_required(&error) => { let _ = app.send(id, tr!(LOGIN_AGAIN)).await; }
+                Ok(Err(error)) => { tracing::warn!(chat_id=id, error=%error, "message handler failed"); let _ = app.send(id, tr!(REQUEST_FAILED)).await; }
+                Err(_) => { let _ = app.send(id, tr!(TIMEOUT)).await; }
             }
         }
     }
@@ -67,7 +110,22 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
     };
     match cmd {
         "/start" => {
-            app.send(id, render::HELP).await?;
+            app.send(id, tr!(HELP)).await?;
+        }
+        "/language" => {
+            if !private(message) {
+                app.send(id, tr!(PRIVATE_ONLY)).await?;
+            } else if let Some(lang) = Language::parse(&args.to_ascii_lowercase()) {
+                change_language(app, id, lang).await?;
+            } else {
+                app.bot
+                    .send_message(ChatId(id), tr!(LANGUAGE_PROMPT))
+                    .reply_markup(Keyboard::new(vec![vec![
+                        button("Русский", "language:ru"),
+                        button("English", "language:en"),
+                    ]]))
+                    .await?;
+            }
         }
         "/my_id" => {
             app.send(
@@ -81,7 +139,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         }
         "/login" => {
             if !private(message) {
-                app.send(id, render::PRIVATE_ONLY).await?;
+                app.send(id, tr!(PRIVATE_ONLY)).await?;
                 return Ok(());
             }
             if app
@@ -90,16 +148,16 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 .await
                 .is_err()
             {
-                app.send(id, render::LOGIN_CANCELLED).await?;
+                app.send(id, tr!(LOGIN_CANCELLED)).await?;
                 return Ok(());
             }
             if !app.allow(id, true).await {
-                app.send(id, render::TOO_MANY_LOGINS).await?;
+                app.send(id, tr!(TOO_MANY_LOGINS)).await?;
                 return Ok(());
             }
             let args: Vec<_> = args.split_whitespace().collect();
             if args.len() != 2 {
-                app.send(id, render::LOGIN_USAGE).await?;
+                app.send(id, tr!(LOGIN_USAGE)).await?;
                 return Ok(());
             }
             match app.sign_in(id, args[0], args[1]).await {
@@ -119,15 +177,18 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         }
         "/logout" => {
             if !private(message) {
-                app.send(id, render::PRIVATE_ONLY).await?;
+                app.send(id, tr!(PRIVATE_ONLY)).await?;
                 return Ok(());
             }
             app.sign_out(id).await?;
-            app.send(id, render::LOGGED_OUT).await?;
+            app.send(id, tr!(LOGGED_OUT)).await?;
+            if let Err(error) = reset_commands(app, id).await {
+                tracing::warn!(%error, "could not reset the chat command menu");
+            }
         }
         "/schedule" => {
             if !private(message) {
-                app.send(id, render::PRIVATE_ONLY).await?;
+                app.send(id, tr!(PRIVATE_ONLY)).await?;
                 return Ok(());
             }
             if !app.allow(id, false).await {
@@ -136,10 +197,14 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             let Some(a) = account(app, id).await? else {
                 return Ok(());
             };
-            let date = match parse_date(args, app.now().date_naive()) {
+            let today = app.now().date_naive();
+            let date = match parse_day(args, today)
+                .map(Ok)
+                .unwrap_or_else(|| parse_date(args, today))
+            {
                 Ok(d) => d,
                 Err(_) => {
-                    app.send(id, render::DATE_FORMAT).await?;
+                    app.send(id, tr!(DATE_FORMAT)).await?;
                     return Ok(());
                 }
             };
@@ -149,7 +214,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         }
         "/notify_on" | "/notify_off" => {
             if !private(message) {
-                app.send(id, render::PRIVATE_ONLY).await?;
+                app.send(id, tr!(PRIVATE_ONLY)).await?;
                 return Ok(());
             }
             if account(app, id).await?.is_none() {
@@ -160,9 +225,9 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             app.send(
                 id,
                 if enabled {
-                    render::NOTIFY_ON
+                    tr!(NOTIFY_ON)
                 } else {
-                    render::NOTIFY_OFF
+                    tr!(NOTIFY_OFF)
                 },
             )
             .await?;
@@ -179,7 +244,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 && let Some(message_id) = app.pending_groups.get(&id).await
             {
                 let Some(group) = parse_group_id(text) else {
-                    app.send(id, render::GROUP_FORMAT).await?;
+                    app.send(id, tr!(GROUP_FORMAT)).await?;
                     return Ok(());
                 };
                 if !app.allow(id, false).await {
@@ -206,9 +271,9 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             app.send(
                 id,
                 if owner(app, message) {
-                    render::ANNOUNCE_HINT
+                    tr!(ANNOUNCE_HINT)
                 } else {
-                    render::UNKNOWN_COMMAND
+                    tr!(UNKNOWN_COMMAND)
                 },
             )
             .await?;
@@ -220,21 +285,21 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
 async fn announce(app: &App, message: &Message, text: &str) -> Result<()> {
     let id = message.chat.id.0;
     if app.config.owner_id == 0 {
-        app.send(id, render::ANNOUNCE_OFF).await?;
+        app.send(id, tr!(ANNOUNCE_OFF)).await?;
         return Ok(());
     }
     if !owner(app, message) {
-        app.send(id, render::NO_ACCESS).await?;
+        app.send(id, tr!(NO_ACCESS)).await?;
         return Ok(());
     }
     let reply_id = message.reply_to_message().map(|m| m.id);
     if text.is_empty() && reply_id.is_none() {
-        app.send(id, render::ANNOUNCE_USAGE).await?;
+        app.send(id, tr!(ANNOUNCE_USAGE)).await?;
         return Ok(());
     }
     let recipients = app.storage.ids().await?;
     if recipients.is_empty() {
-        app.send(id, render::NO_RECIPIENTS).await?;
+        app.send(id, tr!(NO_RECIPIENTS)).await?;
         return Ok(());
     }
     let results = stream::iter(recipients.into_iter().map(|recipient| async move {
