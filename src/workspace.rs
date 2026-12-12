@@ -119,43 +119,41 @@ struct Endpoints {
     group_webinar: String,
 }
 
-/// Digital platform server functions the bot calls.
-#[derive(Clone, Copy, Debug)]
-enum ServerFn {
-    SignIn,
-    Student,
-    Teacher,
-    Group,
-    Logout,
-    /// A lesson's task and files: `{weekStart, journalId}` (group: `+ groupId`).
-    StudentHomework,
-    StudentWebinar,
-    GroupHomework,
-    GroupWebinar,
+macro_rules! server_functions {
+    ($($name:ident => $method:ident, $path:ident, $slot:ident;)+) => {
+        #[derive(Clone, Copy, Debug)]
+        enum ServerFn { $($name,)+ }
+
+        impl ServerFn {
+            fn method(self) -> Method {
+                match self { $(Self::$name => Method::$method,)+ }
+            }
+
+            fn default_path(self) -> &'static str {
+                match self { $(Self::$name => $path,)+ }
+            }
+
+            fn slot(self, endpoints: &mut Endpoints) -> &mut String {
+                match self { $(Self::$name => &mut endpoints.$slot,)+ }
+            }
+        }
+    };
+}
+
+server_functions! {
+    SignIn => POST, DEFAULT_DIGITAL_SIGN_IN, sign_in;
+    Logout => POST, DEFAULT_DIGITAL_LOGOUT, logout;
+    // A session has one personal timetable, either student or teacher.
+    Student => GET, DEFAULT_DIGITAL_STUDENT, personal;
+    Teacher => GET, DEFAULT_DIGITAL_TEACHER, personal;
+    Group => GET, DEFAULT_DIGITAL_GROUP, group;
+    StudentHomework => GET, DEFAULT_DIGITAL_STUDENT_HOMEWORK, student_homework;
+    StudentWebinar => GET, DEFAULT_DIGITAL_STUDENT_WEBINAR, student_webinar;
+    GroupHomework => GET, DEFAULT_DIGITAL_GROUP_HOMEWORK, group_homework;
+    GroupWebinar => GET, DEFAULT_DIGITAL_GROUP_WEBINAR, group_webinar;
 }
 
 impl ServerFn {
-    fn method(self) -> Method {
-        match self {
-            Self::SignIn | Self::Logout => Method::POST,
-            _ => Method::GET,
-        }
-    }
-
-    fn default_path(self) -> &'static str {
-        match self {
-            Self::SignIn => DEFAULT_DIGITAL_SIGN_IN,
-            Self::Student => DEFAULT_DIGITAL_STUDENT,
-            Self::Teacher => DEFAULT_DIGITAL_TEACHER,
-            Self::Group => DEFAULT_DIGITAL_GROUP,
-            Self::Logout => DEFAULT_DIGITAL_LOGOUT,
-            Self::StudentHomework => DEFAULT_DIGITAL_STUDENT_HOMEWORK,
-            Self::StudentWebinar => DEFAULT_DIGITAL_STUDENT_WEBINAR,
-            Self::GroupHomework => DEFAULT_DIGITAL_GROUP_HOMEWORK,
-            Self::GroupWebinar => DEFAULT_DIGITAL_GROUP_WEBINAR,
-        }
-    }
-
     fn can_rediscover(self) -> bool {
         matches!(
             self,
@@ -175,19 +173,6 @@ impl ServerFn {
             | Self::StudentWebinar
             | Self::GroupHomework
             | Self::GroupWebinar => None,
-        }
-    }
-
-    fn slot(self, endpoints: &mut Endpoints) -> &mut String {
-        match self {
-            Self::SignIn => &mut endpoints.sign_in,
-            Self::Student | Self::Teacher => &mut endpoints.personal,
-            Self::Group => &mut endpoints.group,
-            Self::Logout => &mut endpoints.logout,
-            Self::StudentHomework => &mut endpoints.student_homework,
-            Self::StudentWebinar => &mut endpoints.student_webinar,
-            Self::GroupHomework => &mut endpoints.group_homework,
-            Self::GroupWebinar => &mut endpoints.group_webinar,
         }
     }
 }
