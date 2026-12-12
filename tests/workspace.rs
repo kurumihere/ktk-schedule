@@ -319,3 +319,40 @@ async fn restored_session_rebuilds_file_routes_for_cached_weeks() {
         "task.pdf"
     );
 }
+
+#[tokio::test]
+async fn notification_waits_for_publication_and_then_marks_delivery() {
+    let college = College::start(false).await;
+    let telegram = telegram_server().await;
+    let app = app(&college, &telegram).await;
+    app.sign_in(42, "user", "password").await.unwrap();
+    app.storage.set_notify(42, true).await.unwrap();
+    let day = ktk_schedule::model::week_start(app.now().date_naive()) + chrono::Days::new(14);
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(seroval(&serde_json::json!({"result":{"days":[]}}))),
+        )
+        .with_priority(1)
+        .up_to_n_times(1)
+        .mount(&college.server)
+        .await;
+    app.notify_one(42, day).await.unwrap();
+    assert_eq!(
+        app.storage
+            .notification_ids(&day.to_string())
+            .await
+            .unwrap(),
+        [42]
+    );
+    assert!(telegram.received_requests().await.unwrap().is_empty());
+    app.notify_one(42, day).await.unwrap();
+    assert!(
+        app.storage
+            .notification_ids(&day.to_string())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(telegram.received_requests().await.unwrap().len(), 1);
+}

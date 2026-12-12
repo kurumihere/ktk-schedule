@@ -139,7 +139,11 @@ impl App {
             }
             "schedule:week:prev" | "schedule:week:next" => {
                 let delta = if data.ends_with(":prev") { -7 } else { 7 };
-                view.select_date(shift(view.week(), delta)?);
+                let date = shift(view.week(), delta)?;
+                if !within_reach(date, today) {
+                    return Ok(CallbackOutcome::Done);
+                }
+                view.select_date(date);
                 view.screen = Screen::Schedule;
             }
             "schedule:prev" | "schedule:next" => {
@@ -186,11 +190,11 @@ impl App {
                 let Some(at) = chrono::DateTime::from_timestamp_millis(millis) else {
                     return Ok(CallbackOutcome::Done);
                 };
-                let date = at.with_timezone(&self.config.timezone).date_naive();
+                let date = week_start(at.with_timezone(&self.config.timezone).date_naive());
                 if !within_reach(date, today) {
                     return Ok(CallbackOutcome::Done);
                 }
-                view.select_date(week_start(date));
+                view.select_date(date);
                 view.week_offset = 0;
                 view.screen = Screen::Schedule;
             }
@@ -262,7 +266,11 @@ impl App {
         }
     }
 
-    fn selected_day<'a>(&self, loaded: &'a Loaded, date: NaiveDate) -> Option<&'a ScheduleDay> {
+    pub(super) fn selected_day<'a>(
+        &self,
+        loaded: &'a Loaded,
+        date: NaiveDate,
+    ) -> Option<&'a ScheduleDay> {
         loaded
             .days
             .iter()

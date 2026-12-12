@@ -759,13 +759,13 @@ fn messages_handle_unicode_limits() {
 }
 
 #[test]
-fn notifications_only_catch_up_for_two_minutes() {
+fn notifications_catch_up_for_thirty_minutes() {
     let time = |h, m, s| chrono::NaiveTime::from_hms_opt(h, m, s).unwrap();
     let target = time(7, 30, 0);
     assert!(!notification_due(time(7, 29, 59), target));
     assert!(notification_due(time(7, 30, 0), target));
-    assert!(notification_due(time(7, 32, 0), target));
-    assert!(!notification_due(time(7, 32, 1), target));
+    assert!(notification_due(time(8, 0, 0), target));
+    assert!(!notification_due(time(8, 0, 1), target));
 }
 
 #[test]

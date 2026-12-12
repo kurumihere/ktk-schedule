@@ -614,3 +614,25 @@ async fn inline_waits_for_account_changes_before_reading_the_session() {
     request.await.unwrap();
     assert!(inline_answer(&server).await["button"].is_object());
 }
+
+#[tokio::test]
+async fn week_navigation_respects_the_date_limit_in_both_directions() {
+    use ktk_schedule::{
+        app::CallbackOutcome,
+        model::{MAX_DAYS_FROM_TODAY, shift},
+    };
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = app(&college, &server).await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    for (direction, action) in [(-1, "schedule:week:prev"), (1, "schedule:week:next")] {
+        let date = shift(app.now().date_naive(), direction * MAX_DAYS_FROM_TODAY).unwrap();
+        let mut view = View::own(&account, date);
+        let outcome = app
+            .apply_schedule_callback(&account, &mut view, action, &mut false, 5)
+            .await
+            .unwrap();
+        assert!(matches!(outcome, CallbackOutcome::Done));
+        assert_eq!(view.date, date);
+    }
+}
