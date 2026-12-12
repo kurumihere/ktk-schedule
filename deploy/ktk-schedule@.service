@@ -25,9 +25,8 @@ RestartMaxDelaySec=5min
 
 User=ktk-schedule
 Group=ktk-schedule
-ExecStart=/opt/ktk-schedule/%i/ktk-schedule
+ExecStart=/usr/bin/env DATABASE_PATH=%S/ktk-schedule/%i/bot.sqlite3 /opt/ktk-schedule/%i/ktk-schedule
 EnvironmentFile=/etc/ktk-schedule/%i/bot.env
-Environment=DATABASE_PATH=%S/ktk-schedule/%i/bot.sqlite3
 LoadCredentialEncrypted=bot_token:/etc/ktk-schedule/%i/bot_token.cred
 LoadCredentialEncrypted=credentials_secret:/etc/ktk-schedule/%i/credentials_secret.cred
 StateDirectory=ktk-schedule/%i

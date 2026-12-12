@@ -35,8 +35,7 @@ systemd-run --quiet --wait --pipe --collect \
   --property=LoadCredentialEncrypted="credentials_secret:$conf/credentials_secret.cred" \
   --property=PrivateTmp=yes --property=ProtectSystem=strict --property=ProtectHome=yes \
   --property=ReadWritePaths="$work" \
-  --setenv=DATABASE_PATH="$work/bot.sqlite3" \
-  -- "$stage/ktk-schedule" --check
+  -- /usr/bin/env DATABASE_PATH="$work/bot.sqlite3" "$stage/ktk-schedule" --check
 
 was_active=no
 if systemctl is-active --quiet "$unit"; then
@@ -83,4 +82,12 @@ systemctl start "$unit"
 sleep 15
 systemctl is-active --quiet "$unit"
 [[ $(systemctl show "$unit" -p NRestarts --value) == 0 ]]
+# Only prune after the new service has passed its health check.
+if [[ -n $backup ]]; then
+  as_bot bash -euo pipefail -c '
+    cd "$1"
+    find . -maxdepth 1 -type f -name "pre-deploy.????????.sqlite3" -printf "%T@ %p\0" |
+      sort -zrn | tail -z -n +15 | cut -z -d " " -f 2- | xargs -0r rm -f --
+  ' _ "$backups" || printf 'Could not prune old deployment snapshots\n' >&2
+fi
 printf '%s is active\n' "$unit"
