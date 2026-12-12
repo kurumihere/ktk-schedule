@@ -1,7 +1,6 @@
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use futures::{StreamExt, stream};
-use regex::Regex;
 use reqwest::{
     Client as HttpClient, Method, RequestBuilder, Response, StatusCode, Url,
     cookie::{CookieStore, Jar},
@@ -11,7 +10,7 @@ use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
-        Arc, LazyLock, PoisonError,
+        Arc, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,

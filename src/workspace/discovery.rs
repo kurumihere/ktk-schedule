@@ -1,11 +1,16 @@
 use super::*;
+use regex::Regex;
+use std::sync::LazyLock;
 
-static SERVER_FN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"/_serverFn/([0-9a-fA-F]{32,64})"#).unwrap());
-static SCRIPTS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"["']([^"']+\.js(?:\?[^"']*)?)["']"#).unwrap());
-static SCRIPT_SRC: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?is)<script[^>]+src=["']([^"']+)["']"#).unwrap());
+macro_rules! static_regex {
+    ($name:ident, $pattern:literal) => {
+        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($pattern).unwrap());
+    };
+}
+
+static_regex!(SERVER_FN, r"/_serverFn/([0-9a-fA-F]{32,64})");
+static_regex!(SCRIPTS, r#"["']([^"']+\.js(?:\?[^"']*)?)["']"#);
+static_regex!(SCRIPT_SRC, r#"(?is)<script[^>]+src=["']([^"']+)["']"#);
 
 impl Candidates {
     pub fn add(&mut self, text: &str) {
