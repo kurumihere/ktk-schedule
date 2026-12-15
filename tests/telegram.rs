@@ -86,7 +86,7 @@ async fn private_command_menu_shows_core_commands_and_owner_tools() {
 }
 
 #[tokio::test]
-async fn start_refreshes_the_custom_menu_and_old_schedule_buttons_still_work() {
+async fn start_refreshes_the_custom_menu_and_today_opens_the_schedule() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
@@ -110,7 +110,7 @@ async fn start_refreshes_the_custom_menu_and_old_schedule_buttons_still_work() {
     assert_eq!(menu["scope"]["chat_id"], 42);
     assert_eq!(menu["commands"].as_array().unwrap().len(), 5);
     assert_eq!(menu["commands"][0]["description"], "Main menu");
-    handle_callback(app.clone(), callback(42, 100, "menu:schedule"))
+    handle_callback(app.clone(), callback(42, 100, "menu:today"))
         .await
         .unwrap();
     assert_eq!(

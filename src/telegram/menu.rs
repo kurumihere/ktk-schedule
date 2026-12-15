@@ -210,7 +210,7 @@ async fn account_action(
         return home(app, id, message).await;
     };
     match action {
-        "menu:schedule" | "menu:today" | "menu:tomorrow" => {
+        "menu:today" | "menu:tomorrow" => {
             let today = app.now().date_naive();
             let date = if action == "menu:tomorrow" {
                 shift(today, 1)?
