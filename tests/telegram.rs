@@ -1005,7 +1005,7 @@ async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
         last_edit(&server).await["text"]
             .as_str()
             .unwrap()
-            .contains("✅ Уведомления включены")
+            .contains("✅ Утреннее расписание включено")
     );
     assert_eq!(sent_messages(&server).await.len(), 1);
 }
@@ -1156,4 +1156,132 @@ async fn returning_to_own_group_preserves_saved_subgroup_preferences() {
             View::own(&saved, date())
         );
     }
+}
+
+#[tokio::test]
+async fn change_alerts_are_opt_in_and_ignore_outages_and_repeated_checks() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "user", "password").await.unwrap();
+    app.storage
+        .set_language(42, ktk_schedule::i18n::Language::Ru)
+        .await
+        .unwrap();
+    assert!(!app.storage.alerts_enabled(42).await.unwrap());
+    handle_callback(app.clone(), callback(42, 100, "menu:alerts:on"))
+        .await
+        .unwrap();
+    assert!(
+        last_edit(&server).await["reply_markup"]
+            .to_string()
+            .contains("menu:alerts:off")
+    );
+    assert!(!app.storage.account(42).await.unwrap().unwrap().notify);
+    app.check_changes(42, date()).await.unwrap();
+    college.offline.store(true, Ordering::SeqCst);
+    assert!(app.check_changes(42, date()).await.is_err());
+    assert!(sent_messages(&server).await.is_empty());
+    college.offline.store(false, Ordering::SeqCst);
+    college.changed.store(true, Ordering::SeqCst);
+    let (a, b) = tokio::join!(app.check_changes(42, date()), app.check_changes(42, date()));
+    a.unwrap();
+    b.unwrap();
+    let messages = sent_messages(&server).await;
+    assert_eq!(messages.len(), 1);
+    let text = messages[0]["text"].as_str().unwrap();
+    assert!(text.contains("Было: 08:00 - 09:30 | Personal"), "{text}");
+    assert!(text.contains("Стало: 08:00 - 09:30 | Updated"), "{text}");
+    assert!(!text.contains("Оценка"));
+    handle_callback(app.clone(), callback(42, 100, "menu:alerts:off"))
+        .await
+        .unwrap();
+    assert!(!app.storage.alerts_enabled(42).await.unwrap());
+    college.changed.store(false, Ordering::SeqCst);
+    app.check_changes(42, date()).await.unwrap();
+    assert_eq!(sent_messages(&server).await.len(), 1);
+}
+
+#[tokio::test]
+async fn change_alerts_survive_restart_and_report_moves_without_fetching_homework() {
+    use ktk_schedule::workspace::{DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_STUDENT_HOMEWORK};
+    use wiremock::{Mock, ResponseTemplate, matchers::path};
+    let digital = Digital::start(false, "left").await;
+    let server = telegram_server().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("alerts.sqlite3");
+    let app = digital_app(&digital, &server, db.to_str().unwrap()).await;
+    app.sign_in(42, "user", "password").await.unwrap();
+    app.storage
+        .set_language(42, ktk_schedule::i18n::Language::En)
+        .await
+        .unwrap();
+    app.storage.set_alerts(42, true).await.unwrap();
+    let before = digital
+        .requests_to(DEFAULT_DIGITAL_STUDENT_HOMEWORK)
+        .await
+        .len();
+    app.check_changes(42, date()).await.unwrap();
+    app.storage.close().await;
+    drop(app);
+    let app = digital_app(&digital, &server, db.to_str().unwrap()).await;
+    let mut week = digital_week("2026-08-31", "Math", "left", "269");
+    week["result"]["days"][1]["pages"][0]["pairs"][0]["pairNumber"] = json!(2);
+    week["result"]["references"]["auditoriums"][0]["code"] = json!("402");
+    week["result"]["references"]["teachers"][0]["surname"] = json!("Smith");
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&week)))
+        .with_priority(1)
+        .mount(&digital.server)
+        .await;
+    app.check_changes(42, date()).await.unwrap();
+    let messages = sent_messages(&server).await;
+    assert_eq!(messages.len(), 1);
+    let text = messages[0]["text"].as_str().unwrap();
+    for part in [
+        "Schedule changes",
+        "Class 1",
+        "Class 2",
+        "402",
+        "Smith",
+        "18А",
+        "Before: No class",
+        "Now: No class",
+    ] {
+        assert!(text.contains(part), "{part} missing in {text}");
+    }
+    assert_eq!(
+        digital
+            .requests_to(DEFAULT_DIGITAL_STUDENT_HOMEWORK)
+            .await
+            .len(),
+        before
+    );
+    app.sign_out(42).await.unwrap();
+    assert!(!app.storage.alerts_enabled(42).await.unwrap());
+}
+
+#[tokio::test]
+async fn change_alerts_check_next_week_and_reset_after_a_subgroup_change() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = app(&college, &server).await;
+    app.sign_in(42, "user", "password").await.unwrap();
+    app.storage
+        .set_language(42, ktk_schedule::i18n::Language::Ru)
+        .await
+        .unwrap();
+    app.storage.set_alerts(42, true).await.unwrap();
+    let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+    app.check_changes(42, sunday).await.unwrap();
+    college.changed.store(true, Ordering::SeqCst);
+    app.check_changes(42, sunday).await.unwrap();
+    let messages = sent_messages(&server).await;
+    assert_eq!(messages.len(), 1);
+    let text = messages[0]["text"].as_str().unwrap();
+    assert!(text.contains("07.09.2026"), "{text}");
+    assert!(!text.contains("08.09.2026"));
+    app.storage.set_subgroup(42, "right", true).await.unwrap();
+    app.check_changes(42, sunday).await.unwrap();
+    assert_eq!(sent_messages(&server).await.len(), 1);
 }

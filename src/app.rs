@@ -235,6 +235,7 @@ pub async fn run(config: Config) -> Result<()> {
     // Stop accepting work before cancelling unfinished requests.
     let stop = CancellationToken::new();
     let background = tokio::spawn(app.clone().background(stop.clone()));
+    let alerts = tokio::spawn(app.clone().watch_changes(stop.clone()));
     let watchdog = tokio::spawn(crate::systemd::watchdog(stop.clone()));
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     // Teloxide retries polling failures with backoff.
@@ -267,7 +268,7 @@ pub async fn run(config: Config) -> Result<()> {
         tracing::warn!("requests still running after {DRAIN:?}; cancelling them");
     }
     app.cancel.cancel();
-    for task in [background, watchdog] {
+    for task in [background, alerts, watchdog] {
         if tokio::time::timeout(Duration::from_secs(3), task)
             .await
             .is_err()
@@ -316,6 +317,7 @@ pub fn parse_group_id(text: &str) -> Option<i64> {
         .filter(|g| (1..=100_000).contains(g))
 }
 
+mod alerts;
 mod auth;
 mod notifications;
 mod schedule;

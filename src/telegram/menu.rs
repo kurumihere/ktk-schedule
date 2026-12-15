@@ -30,7 +30,7 @@ fn subgroup(a: &Account) -> &'static str {
     }
 }
 
-fn settings(a: &Account) -> Keyboard {
+fn settings(a: &Account, alerts: bool) -> Keyboard {
     let mut rows = vec![vec![button(
         notifications(a.notify),
         if a.notify {
@@ -39,6 +39,18 @@ fn settings(a: &Account) -> Keyboard {
             "menu:notify:on"
         },
     )]];
+    rows.push(vec![button(
+        if alerts {
+            tr!(ALERTS_ON)
+        } else {
+            tr!(ALERTS_OFF)
+        },
+        if alerts {
+            "menu:alerts:off"
+        } else {
+            "menu:alerts:on"
+        },
+    )]);
     if a.teacher_hash.is_empty() {
         rows.push(vec![button(subgroup(a), "menu:subgroup")]);
     }
@@ -225,6 +237,11 @@ async fn account_action(
             return prompt_group(app, id, mid, view, "menu:home").await;
         }
         "menu:settings" => (),
+        "menu:alerts:on" | "menu:alerts:off" => {
+            app.storage
+                .set_alerts(id, action == "menu:alerts:on")
+                .await?;
+        }
         "menu:notify:on" | "menu:notify:off" => {
             a.notify = action == "menu:notify:on";
             app.storage.set_notify(id, a.notify).await?;
@@ -266,7 +283,9 @@ async fn account_action(
         }
         _ => return Ok(()),
     }
-    app.panel(id, message, tr!(SETTINGS), settings(&a)).await?;
+    let alerts = app.storage.alerts_enabled(id).await?;
+    let text = format!("{}\n\n{}", tr!(SETTINGS), tr!(ALERTS_INFO));
+    app.panel(id, message, &text, settings(&a, alerts)).await?;
     Ok(())
 }
 

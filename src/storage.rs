@@ -1,3 +1,6 @@
+mod alerts;
+pub(crate) use alerts::Snapshot;
+
 use crate::{
     credentials::Cipher,
     i18n::Language,
@@ -151,6 +154,7 @@ impl Storage {
         .execute(&mut *tx)
         .await?;
         for statement in [
+            "UPDATE schedule_alerts SET snapshot = NULL, checked_at = 0 WHERE user_id = ?",
             "DELETE FROM schedules WHERE user_id = ?",
             "DELETE FROM views WHERE user_id = ?",
             "DELETE FROM reference_cache WHERE user_id = ?",
