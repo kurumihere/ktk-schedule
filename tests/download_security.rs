@@ -77,11 +77,7 @@ impl Server {
     async fn login(&self) -> Workspace {
         let site = Site::new(self.url.clone(), "test", Arc::new(Semaphore::new(12)));
         let client = Workspace::login(&site, "user", "password").await.unwrap();
-        let week = Week::new(
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(),
-            chrono_tz::Asia::Yekaterinburg,
-        )
-        .unwrap();
+        let week = Week::new(chrono::NaiveDate::from_ymd_opt(2026, 9, 1).unwrap());
         client.schedule(269, week, "personal").await.unwrap();
         client
     }

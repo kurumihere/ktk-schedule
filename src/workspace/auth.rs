@@ -54,7 +54,6 @@ impl Workspace {
                 .into();
             self.group = 0;
         }
-        self.branch = user["branch"].as_str().unwrap_or_default().into();
         Ok(())
     }
 
@@ -74,15 +73,12 @@ impl Workspace {
             "saved session has no usable cookie"
         );
         let mut this = Self::new(site, jar)?;
-        *this.endpoints.get_mut() = Endpoints {
-            personal: record.personal_endpoint.clone(),
-            group: record.group_endpoint.clone(),
-            ..Default::default()
-        };
+        let endpoints = this.endpoints.get_mut();
+        endpoints.personal.clone_from(&record.personal_endpoint);
+        endpoints.group.clone_from(&record.group_endpoint);
         this.subgroup = record.subgroup.clone();
         this.group = record.group;
         this.teacher = record.teacher.clone();
-        this.branch = record.branch.clone();
         this.session_id = record.session_id.clone();
         Ok(this)
     }
@@ -95,7 +91,6 @@ impl Workspace {
             group: self.group,
             subgroup: self.subgroup.clone(),
             teacher: self.teacher.clone(),
-            branch: self.branch.clone(),
             personal_endpoint: ep.personal.clone(),
             group_endpoint: ep.group.clone(),
         }

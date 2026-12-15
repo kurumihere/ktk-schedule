@@ -7,8 +7,8 @@ use ktk_schedule::{
 use support::*;
 use wiremock::{Mock, ResponseTemplate, matchers::path};
 
-fn week(tz: chrono_tz::Tz) -> Week {
-    Week::new(NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(), tz).unwrap()
+fn week() -> Week {
+    Week::new(NaiveDate::from_ymd_opt(2026, 9, 1).unwrap())
 }
 
 #[tokio::test]
@@ -44,12 +44,15 @@ async fn weeks_follow_the_configured_timezone_and_text_is_unescaped() {
     let client = Workspace::login(&digital.site(), "1000204", "secret")
         .await
         .unwrap();
-    // Monday at 06:00 UTC+14 is still Sunday in Yekaterinburg.
     for tz in [
         chrono_tz::Pacific::Kiritimati,
         chrono_tz::Asia::Yekaterinburg,
     ] {
-        let days = client.schedule(269, week(tz), "personal").await.unwrap();
+        let monday = ktk_schedule::model::day_date("2026-08-31T00:00:00Z", tz).unwrap();
+        let days = client
+            .schedule(269, Week::new(monday), "personal")
+            .await
+            .unwrap();
         assert_eq!(days[0].date, "2026-08-31");
         assert_eq!(days[0].subjects[0].discipline, "МДК \"Веб\" <1>");
         assert_eq!(days[0].subjects[0].teacher, "Иванова Анна Петровна");
@@ -73,10 +76,7 @@ async fn expired_sessions_are_reported_as_unauthorized() {
         .await
         .unwrap();
     digital.dead.lock().unwrap().insert("S1".into());
-    let error = client
-        .schedule(269, week(chrono_tz::Asia::Yekaterinburg), "personal")
-        .await
-        .unwrap_err();
+    let error = client.schedule(269, week(), "personal").await.unwrap_err();
     assert!(unauthorized(&error), "{error:#}");
 }
 
@@ -91,7 +91,6 @@ async fn restored_sessions_send_the_saved_cookie_and_follow_rotation() {
         ..Default::default()
     };
     let client = Workspace::from_session(&site, &record).unwrap();
-    let tz = chrono_tz::Asia::Yekaterinburg;
     let rotation = Mock::given(path(DEFAULT_DIGITAL_STUDENT))
         .respond_with(
             ResponseTemplate::new(200)
@@ -107,10 +106,10 @@ async fn restored_sessions_send_the_saved_cookie_and_follow_rotation() {
         .with_priority(1)
         .mount_as_scoped(&digital.server)
         .await;
-    client.schedule(269, week(tz), "personal").await.unwrap();
+    client.schedule(269, week(), "personal").await.unwrap();
     drop(rotation);
     digital.dead.lock().unwrap().insert("S7".into());
-    client.schedule(269, week(tz), "personal").await.unwrap();
+    client.schedule(269, week(), "personal").await.unwrap();
     let cookies: Vec<_> = digital
         .requests_to(DEFAULT_DIGITAL_STUDENT)
         .await
@@ -170,14 +169,13 @@ async fn moved_server_functions_are_rediscovered_once_for_every_session() {
         )
         .mount(&digital.server)
         .await;
-    let tz = chrono_tz::Asia::Yekaterinburg;
     for client in [&first, &second] {
-        let days = client.schedule(269, week(tz), "personal").await.unwrap();
+        let days = client.schedule(269, week(), "personal").await.unwrap();
         assert_eq!(days[0].subjects[0].discipline, "Moved");
     }
     assert_eq!(digital.requests_to("/").await.len(), 1);
     assert_eq!(digital.requests_to("/static/assets/app.js").await.len(), 1);
-    first.schedule(269, week(tz), "personal").await.unwrap();
+    first.schedule(269, week(), "personal").await.unwrap();
     assert_eq!(digital.requests_to(DEFAULT_DIGITAL_STUDENT).await.len(), 2);
 }
 
@@ -521,6 +519,7 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
             ResponseTemplate::new(200).set_body_json(seroval(&serde_json::json!({"result": {
                 "homework": {"task": "Прочитать §3", "deadline": null, "requiresResponse": false, "files": [
                     {"userFileId": 501, "caption": "Лекция", "extension": "pdf", "sizeBytes": 4, "availability": "available"},
+                    {"userFileId": 501, "availability": "available"},
                     {"userFileId": 502, "availability": "missing"}
                 ]}
             }})))
@@ -548,8 +547,7 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
     let client = Workspace::login(&digital.site(), "1000204", "password")
         .await
         .unwrap();
-    let tz = chrono_tz::Asia::Yekaterinburg;
-    let days = client.schedule(269, week(tz), "personal").await.unwrap();
+    let days = client.schedule(269, week(), "personal").await.unwrap();
     let account = ktk_schedule::storage::Account {
         id: 42,
         group_id: 269,

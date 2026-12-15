@@ -182,7 +182,10 @@ impl Workspace {
             let Some(id) = positive_id(&file["userFileId"]) else {
                 continue;
             };
-            if file["availability"] != "available" || files.len() >= MAX_ATTACHMENTS {
+            if file["availability"] != "available"
+                || files.len() >= MAX_ATTACHMENTS
+                || files.contains(&id)
+            {
                 continue;
             }
             if known.len() >= MAX_DIGITAL_FILES {
@@ -241,10 +244,10 @@ impl Workspace {
 
     async fn absorb_references(&self, refs: ReferenceData) {
         let mut current = self.digital_refs.write().await;
-        let mut merged = ReferenceData::clone(&current);
-        if merged.merge(refs) {
-            *current = Arc::new(merged);
+        if refs.is_empty() || current.contains(&refs) {
+            return;
         }
+        Arc::make_mut(&mut current).merge(refs);
     }
 }
 /// Personal lesson responses may omit `status`.

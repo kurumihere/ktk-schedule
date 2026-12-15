@@ -1,13 +1,9 @@
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use chrono::{DateTime, Datelike, Days, NaiveDate, TimeZone};
 use chrono_tz::Tz;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-
-// Bound both persisted attachment lists and the work done by a single command.
-pub const MAX_ATTACHMENTS: usize = 64;
-const MAX_ATTACHMENT_NODES: usize = 4096;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "PascalCase")]
@@ -48,7 +44,6 @@ nullable_record! {
         pub subgroup: String,
         pub teacher: String,
         pub group: String,
-        pub call_preset: i64,
         pub extended_data: ExtendedData,
         pub extra_data: ExtraData,
     }
@@ -68,19 +63,9 @@ pub struct ExtendedData {
 nullable_record! {
     #[derive(PartialEq)]
     pub struct ExtraData {
-        pub lecture_type: i64,
         pub sheet: i64,
         pub homework: Homework,
     }
-}
-
-#[derive(Clone, Debug, Default, Serialize, PartialEq)]
-#[serde(rename_all = "PascalCase")]
-pub struct Homework {
-    pub task: Option<String>,
-    pub deadline: Option<String>,
-    pub webinar: Option<String>,
-    pub files: Vec<i64>,
 }
 
 pub fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
@@ -91,105 +76,90 @@ where
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
-impl<'de> Deserialize<'de> for Homework {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let v = Value::deserialize(deserializer)?;
-        Ok(Self {
-            task: v["Task"].as_str().map(Into::into),
-            deadline: v["Deadline"].as_str().map(Into::into),
-            webinar: v["Webinar"].as_str().map(Into::into),
-            files: attachment_ids(&v).map_err(serde::de::Error::custom)?,
-        })
-    }
-}
-
 pub fn positive_id(v: &Value) -> Option<i64> {
     v.as_i64()
         .or_else(|| v.as_str()?.trim().parse().ok())
         .filter(|n| *n > 0)
 }
 
-pub fn attachment_ids(value: &Value) -> Result<Vec<i64>> {
-    fn collect(
-        v: &Value,
-        out: &mut Vec<i64>,
-        seen: &mut HashSet<i64>,
-        nodes: &mut usize,
-        depth: usize,
-    ) -> Result<()> {
-        ensure!(depth <= 32, "attachment nesting exceeds limit");
-        ensure!(
-            *nodes < MAX_ATTACHMENT_NODES,
-            "attachment structure exceeds limit"
-        );
-        *nodes += 1;
-        match v {
-            Value::Array(values) => {
-                for v in values {
-                    collect(v, out, seen, nodes, depth + 1)?;
-                }
-            }
-            Value::Object(map) => {
-                for key in [
-                    "ID",
-                    "Id",
-                    "id",
-                    "FileID",
-                    "fileID",
-                    "fileId",
-                    "DocumentID",
-                    "documentID",
-                    "documentId",
-                    "DocID",
-                    "docID",
-                    "UserFileID",
-                    "File",
-                    "file",
-                    "Document",
-                    "document",
-                    "Attachment",
-                    "attachment",
-                    "UserFile",
-                    "userFile",
-                ] {
-                    if let Some(v) = map.get(key) {
-                        collect(v, out, seen, nodes, depth + 1)?;
-                    }
-                }
-            }
-            _ => {
-                if let Some(id) = positive_id(v)
-                    && seen.insert(id)
-                {
-                    ensure!(
-                        out.len() < MAX_ATTACHMENTS,
-                        "too many attachments (maximum {MAX_ATTACHMENTS})"
-                    );
-                    out.push(id);
-                }
-            }
-        }
-        Ok(())
-    }
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    let mut nodes = 0;
-    for key in [
-        "Files",
-        "FileIDs",
-        "FileID",
-        "DocumentID",
-        "File",
-        "Document",
-        "Documents",
-        "Attachments",
-    ] {
-        collect(&value[key], &mut out, &mut seen, &mut nodes, 0)?;
-    }
-    Ok(out)
+/// Session expiry is managed by the site.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct SessionRecord {
+    /// Cookie header for the site: `name=value` pairs joined by `; `.
+    pub cookie: String,
+    pub session_id: String,
+    pub group: i64,
+    pub subgroup: String,
+    pub teacher: String,
+    pub personal_endpoint: String,
+    pub group_endpoint: String,
 }
 
-/// Deduplicate before counting, and stop before allocating or requesting an oversized batch.
+/// Omit authentication cookies from debug output.
+impl std::fmt::Debug for SessionRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionRecord")
+            .field("cookie", &"<redacted>")
+            .field("group", &self.group)
+            .field("teacher", &!self.teacher.is_empty())
+            .finish_non_exhaustive()
+    }
+}
+
+// Bound both persisted attachment lists and the work done by a single command.
+pub const MAX_ATTACHMENTS: usize = 64;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "PascalCase")]
+pub struct Homework {
+    pub task: Option<String>,
+    pub deadline: Option<String>,
+    pub webinar: Option<String>,
+    #[serde(deserialize_with = "file_ids")]
+    pub files: Vec<i64>,
+}
+
+fn file_ids<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<i64>, D::Error> {
+    use serde::de::{Error, SeqAccess, Visitor};
+
+    struct FileIds;
+
+    impl<'de> Visitor<'de> for FileIds {
+        type Value = Vec<i64>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a list of file IDs")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut ids = Vec::new();
+            while let Some(id) = seq.next_element::<i64>()? {
+                if ids.len() == MAX_ATTACHMENTS {
+                    return Err(A::Error::custom("too many attachments"));
+                }
+                if id <= 0 {
+                    return Err(A::Error::custom("invalid file ID"));
+                }
+                ids.push(id);
+            }
+            Ok(ids)
+        }
+    }
+
+    d.deserialize_seq(FileIds)
+}
+
+pub fn lesson_file_ids(subjects: &[&Subject]) -> Result<Vec<i64>> {
+    limited_file_ids(
+        subjects
+            .iter()
+            .flat_map(|s| s.extra_data.homework.files.iter().copied()),
+    )
+}
+
 pub fn limited_file_ids(ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> {
     let mut seen = HashSet::new();
     for id in ids.into_iter().filter(|id| *id > 0) {
@@ -202,6 +172,14 @@ pub fn limited_file_ids(ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> 
     let mut ids: Vec<_> = seen.into_iter().collect();
     ids.sort_unstable();
     Ok(ids)
+}
+
+nullable_record! {
+    pub struct Document {
+        #[serde(rename = "ID")]
+        pub id: i64,
+        pub caption: String,
+    }
 }
 
 nullable_record! {
@@ -263,23 +241,6 @@ nullable_record! {
         #[serde(rename = "ID")]
         pub id: i64,
         pub name: String,
-        pub billing_type: String,
-    }
-}
-
-nullable_record! {
-    pub struct Absence {
-        pub caption: String,
-        pub digit: i64,
-    }
-}
-
-nullable_record! {
-    pub struct Document {
-        #[serde(rename = "ID")]
-        pub id: i64,
-        pub caption: String,
-        pub icon: String,
     }
 }
 
@@ -288,15 +249,22 @@ pub struct ReferenceData {
     pub halls: HashMap<i64, Hall>,
     pub presets: HashMap<i64, Preset>,
     pub types: HashMap<i64, PairType>,
-    pub absence: HashMap<i64, String>,
 }
 
 impl ReferenceData {
     pub fn is_empty(&self) -> bool {
-        self.halls.is_empty()
-            && self.presets.is_empty()
-            && self.types.is_empty()
-            && self.absence.is_empty()
+        self.halls.is_empty() && self.presets.is_empty() && self.types.is_empty()
+    }
+
+    pub(crate) fn contains(&self, other: &Self) -> bool {
+        fn includes<V: PartialEq>(current: &HashMap<i64, V>, incoming: &HashMap<i64, V>) -> bool {
+            incoming
+                .iter()
+                .all(|(id, value)| current.get(id) == Some(value))
+        }
+        includes(&self.halls, &other.halls)
+            && includes(&self.presets, &other.presets)
+            && includes(&self.types, &other.types)
     }
 
     pub fn merge(&mut self, other: ReferenceData) -> bool {
@@ -314,32 +282,6 @@ impl ReferenceData {
         absorb(&mut self.halls, other.halls)
             | absorb(&mut self.presets, other.presets)
             | absorb(&mut self.types, other.types)
-            | absorb(&mut self.absence, other.absence)
-    }
-}
-
-/// Session expiry is managed by the site.
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct SessionRecord {
-    /// Cookie header for the site: `name=value` pairs joined by `; `.
-    pub cookie: String,
-    pub session_id: String,
-    pub group: i64,
-    pub subgroup: String,
-    pub teacher: String,
-    pub branch: String,
-    pub personal_endpoint: String,
-    pub group_endpoint: String,
-}
-
-/// Omit authentication cookies from debug output.
-impl std::fmt::Debug for SessionRecord {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SessionRecord")
-            .field("cookie", &"<redacted>")
-            .field("group", &self.group)
-            .field("teacher", &!self.teacher.is_empty())
-            .finish_non_exhaustive()
     }
 }
 
@@ -359,7 +301,6 @@ pub fn infer_subgroup(days: &[ScheduleDay]) -> Option<&'static str> {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct View {
     pub date: NaiveDate,
-    pub week_start: NaiveDate,
     pub group: Option<i64>,
     pub subgroup: String,
     pub show_all: bool,
@@ -373,14 +314,12 @@ pub enum Screen {
     Schedule,
     Weeks,
     GroupInput,
-    Subgroup,
 }
 
 impl View {
     pub fn own(a: &crate::storage::Account, date: NaiveDate) -> Self {
         Self {
             date,
-            week_start: week_start(date),
             group: None,
             subgroup: a.subgroup.clone(),
             show_all: a.show_all,
@@ -389,11 +328,10 @@ impl View {
         }
     }
     pub fn week(&self) -> NaiveDate {
-        self.week_start
+        week_start(self.date)
     }
     pub fn select_date(&mut self, date: NaiveDate) {
         self.date = date;
-        self.week_start = week_start(date);
     }
     pub fn scope(&self, a: &crate::storage::Account) -> String {
         if let Some(group) = self.group {
@@ -448,6 +386,13 @@ pub fn subgroup_label(value: &str) -> &'static str {
     }
 }
 
+fn visible(subject: &Subject, view: &View, teacher: bool, is_personal: bool) -> bool {
+    teacher
+        || is_personal
+        || view.show_all
+        || personal_subgroup(&subject.subgroup).is_none_or(|sub| sub == view.subgroup)
+}
+
 pub fn visible_subjects_scoped<'a>(
     day: &'a ScheduleDay,
     view: &View,
@@ -456,12 +401,7 @@ pub fn visible_subjects_scoped<'a>(
 ) -> Vec<&'a Subject> {
     day.subjects
         .iter()
-        .filter(|s| {
-            teacher
-                || is_personal
-                || view.show_all
-                || personal_subgroup(&s.subgroup).is_none_or(|sub| sub == view.subgroup)
-        })
+        .filter(|s| visible(s, view, teacher, is_personal))
         .collect()
 }
 
@@ -475,7 +415,9 @@ pub fn non_school_day_scoped(
     teacher: bool,
     is_personal: bool,
 ) -> bool {
-    visible_subjects_scoped(day, view, teacher, is_personal).is_empty()
+    !day.subjects
+        .iter()
+        .any(|s| visible(s, view, teacher, is_personal))
 }
 
 pub fn non_school_day(day: &ScheduleDay, view: &View, teacher: bool) -> bool {
@@ -483,11 +425,9 @@ pub fn non_school_day(day: &ScheduleDay, view: &View, teacher: bool) -> bool {
 }
 
 mod date;
-mod legacy;
 mod schedule;
 mod seroval;
 
 pub use date::*;
-pub use legacy::parse_schedule;
 pub use schedule::*;
 pub use seroval::*;

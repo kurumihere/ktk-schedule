@@ -21,7 +21,7 @@ impl App {
             .schedules
             .try_get_with(key.clone(), async {
                 let group = view.group.unwrap_or(account.group_id);
-                let requested = Week::new(view.week(), self.config.timezone)?;
+                let requested = Week::new(view.week());
                 let permit = self
                     .circuit
                     .acquire()
@@ -156,10 +156,7 @@ impl App {
             }
             "schedule:subgroup:left"
             | "schedule:subgroup:right"
-            | "schedule:subgroup:all"
-            | "schedule:subgroup:set:left"
-            | "schedule:subgroup:set:right"
-            | "schedule:subgroup:set:all" => {
+            | "schedule:subgroup:all" => {
                 if teacher {
                     return Ok(CallbackOutcome::Done);
                 }
@@ -314,9 +311,6 @@ impl App {
                         subjects
                             .iter()
                             .flat_map(|s| s.extra_data.homework.files.iter().copied())
-                            .chain(subjects.iter().filter_map(|s| {
-                                assets.submissions.get(&s.extra_data.sheet).copied()
-                            }))
                             .filter(|id| *id > 0)
                             .collect::<HashSet<_>>()
                             .len();

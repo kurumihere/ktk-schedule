@@ -23,7 +23,6 @@ fn session(marker: &str) -> SessionRecord {
         session_id: format!("sess-{marker}"),
         group: 269,
         subgroup: "left".into(),
-        branch: "branch-uuid".into(),
         personal_endpoint: "/personal".into(),
         group_endpoint: "/group".into(),
         ..Default::default()
@@ -208,12 +207,6 @@ async fn sessions_survive_a_restart_and_vanish_with_the_account() {
     assert_eq!(cached.cookie, rotated.cookie);
     assert_eq!(cached.session_id, "sess-A");
     assert_eq!(cached.group, 269);
-    // Records written by older versions still load.
-    let legacy: SessionRecord = serde_json::from_str(
-        r#"{"cookie":"c=1","session_id":"s","group":1,"subgroup":"","teacher":"","branch":"","personal_endpoint":"","group_endpoint":"","expires_at":null}"#,
-    )
-    .unwrap();
-    assert_eq!(legacy.cookie, "c=1");
     store.delete_session(42).await.unwrap();
     assert!(store.session(42).await.unwrap().is_none());
     store.save_session(42, &session("C")).await.unwrap();
@@ -392,7 +385,7 @@ async fn database_at(path: &std::path::Path, version: i64) -> SqlitePool {
 #[tokio::test]
 async fn plaintext_cache_migration_preserves_accounts_and_only_runs_once() {
     let tmp = tempfile::tempdir().unwrap();
-    let path = tmp.path().join("legacy.db");
+    let path = tmp.path().join("v1.db");
     let pool = database_at(&path, 1).await;
     sqlx::query("INSERT INTO accounts(telegram_id,login,password,group_id,personal_subgroup,subgroup,notify) VALUES(42,'test','v2:x',269,'left','left',1)").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO schedules(telegram_id,scope,week,data) VALUES(42,'personal','2026-08-31','[]')").execute(&pool).await.unwrap();
@@ -437,7 +430,7 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
     let path = tmp.path().join("v4.db");
     let pool = database_at(&path, 4).await;
     let cipher = cipher();
-    // Legacy encrypted password and login fixture.
+    // Encrypted password and login fixture.
     let password = "v2:BwcHBwcHBwcHBwcHTxoRFaKs0mRPf3uM9BmjUs8X9aMjghx+JvQO5w";
     for (id, notify) in [(42_i64, 1), (43, 0)] {
         sqlx::query("INSERT INTO accounts(telegram_id,login,password,group_id,personal_subgroup,subgroup,show_all,teacher_hash,notify,notified_date) VALUES(?,'login-marker-1000204',?,269,'left','right',1,'',?,'2026-09-01')")

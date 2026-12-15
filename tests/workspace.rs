@@ -1,6 +1,5 @@
 mod support;
 use chrono::NaiveDate;
-use chrono_tz::Asia::Yekaterinburg as TZ;
 use ktk_schedule::{
     model::{View, Week},
     workspace::{
@@ -12,7 +11,7 @@ use support::*;
 use wiremock::{Mock, ResponseTemplate, matchers::path};
 
 fn week() -> Week {
-    Week::new(NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(), TZ).unwrap()
+    Week::new(NaiveDate::from_ymd_opt(2026, 9, 1).unwrap())
 }
 
 #[tokio::test]

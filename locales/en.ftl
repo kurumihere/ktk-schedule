@@ -107,7 +107,6 @@ file-count =
         [one] { $count } file
        *[other] { $count } files
     }
-submission = 1 file (my submission)
 
 minute = min
 hour = h

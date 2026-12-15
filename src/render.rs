@@ -151,7 +151,6 @@ pub fn short_day(day: &ScheduleDay, tz: Tz) -> String {
 #[derive(Default)]
 pub struct Assets {
     pub documents: HashMap<i64, Document>,
-    pub submissions: HashMap<i64, i64>,
 }
 
 pub fn duration(seconds: i64) -> String {
@@ -177,16 +176,13 @@ pub fn uptime(seconds: u64) -> String {
     parts.join(" ")
 }
 
-pub fn mark(value: i64, absence: &HashMap<i64, String>) -> String {
+fn mark(value: i64) -> String {
     match value {
         128 => "+".into(),
         256 => "-".into(),
         16 => "Н".into(),
         32 => "О".into(),
-        n => absence
-            .get(&n)
-            .map(|s| format!("{} {s}", if matches!(n, 4 | 11) { "Б" } else { "Н" }))
-            .unwrap_or_else(|| n.to_string()),
+        n => n.to_string(),
     }
 }
 
@@ -292,8 +288,7 @@ pub fn schedule(
             write_time(&mut out, slot, today, now);
             if let Some(t) = refs
                 .types
-                .get(&s.extra_data.lecture_type)
-                .or_else(|| refs.types.get(&s.extended_data.pair_type))
+                .get(&s.extended_data.pair_type)
             {
                 writeln!(out, "{}", t.name).unwrap();
             }
@@ -304,12 +299,12 @@ pub fn schedule(
                         write!(out, "{}", s.appraisal).unwrap();
                     }
                     if matches!(s.mark, 128 | 256) {
-                        out.push_str(&mark(s.mark, &refs.absence));
+                        out.push_str(&mark(s.mark));
                     }
                     out.push('\n');
                 }
                 if s.mark != 0 && !matches!(s.mark, 128 | 256) {
-                    writeln!(out, "{}: {}", tr!(MARK), mark(s.mark, &refs.absence)).unwrap();
+                    writeln!(out, "{}: {}", tr!(MARK), mark(s.mark)).unwrap();
                 }
                 if !s.teacher.is_empty() {
                     writeln!(out, "{}", s.teacher).unwrap();
@@ -347,22 +342,13 @@ pub fn schedule(
                     }
                 }
             }
-            if !teacher
-                && let Some(id) = assets
-                    .submissions
-                    .get(&s.extra_data.sheet)
-                    .filter(|id| **id > 0)
-            {
-                writeln!(out, "{}", tr!(SUBMISSION)).unwrap();
-                write_filename(&mut out, *id, assets);
-            }
             out.push('\n');
         }
     }
     out.trim_end().into()
 }
 
-/// Shared schedules exclude marks, assignments and submissions.
+/// Shared schedules exclude marks, assignments and files.
 pub fn shared_schedule(
     day: &ScheduleDay,
     view: &View,

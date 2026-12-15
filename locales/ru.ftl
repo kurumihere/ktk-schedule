@@ -109,7 +109,6 @@ file-count =
         [many] { $count } файлов
        *[other] { $count } файла
     }
-submission = 1 файл (моя работа)
 
 minute = мин
 hour = ч

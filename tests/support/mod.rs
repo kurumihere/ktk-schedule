@@ -360,14 +360,6 @@ impl Digital {
     }
 }
 
-pub fn schedule(name: &str, group: &str, grades: bool) -> Value {
-    let mut subject = json!({"Pair":1,"Discipline":name,"LectureHall":1,"Group":group,"Subgroup":"middle","ExtraData":{"LectureType":1}});
-    if grades {
-        subject["Appraisal"] = json!(5);
-    }
-    json!([{"Date":"2026-09-01T00:00:00Z","CallPreset":1,"Subjects":[subject]}])
-}
-
 pub async fn telegram_server() -> MockServer {
     let server = MockServer::start().await;
     Mock::given(path_regex("(?i)/bot123456:TEST/sendmessage")).respond_with(|request:&Request| {

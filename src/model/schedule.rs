@@ -89,19 +89,7 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string();
-                let billing = pt
-                    .get("billingType")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                types.insert(
-                    id,
-                    PairType {
-                        id,
-                        name,
-                        billing_type: billing,
-                    },
-                );
+                types.insert(id, PairType { id, name });
             }
         }
     }
@@ -229,7 +217,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                     subgroup,
                     appraisal,
                     mark,
-                    call_preset,
                     extended_data: ExtendedData {
                         pair_type,
                         remote: remote_halls.contains(&auditorium_id),
@@ -239,7 +226,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                             .unwrap_or(false),
                     },
                     extra_data: ExtraData {
-                        lecture_type: pair_type,
                         sheet,
                         homework: Homework::default(),
                     },
@@ -310,7 +296,6 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
         halls,
         presets,
         types,
-        absence: HashMap::new(),
     };
     Ok((schedule_days, ref_data))
 }

@@ -1,18 +1,15 @@
 use super::*;
 
-/// Monday and its 06:00 timestamp in the configured time zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Week {
     pub start: NaiveDate,
-    pub millis: i64,
 }
 
 impl Week {
-    pub fn new(date: NaiveDate, tz: Tz) -> Result<Self> {
-        Ok(Self {
+    pub fn new(date: NaiveDate) -> Self {
+        Self {
             start: week_start(date),
-            millis: week_millis(date, tz)?,
-        })
+        }
     }
 
     pub fn academic_year(self) -> i32 {

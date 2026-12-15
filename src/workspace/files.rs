@@ -16,7 +16,6 @@ impl Workspace {
         Ok(Document {
             id,
             caption: file_name(&file.caption, &file.extension, id),
-            icon: file.extension,
         })
     }
 

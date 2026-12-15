@@ -24,7 +24,7 @@ pub struct Account {
     pub notify: bool,
 }
 
-// Exclude legacy IDs outside the Telegram range.
+// Exclude IDs outside the Telegram range.
 const MAX_TELEGRAM_ID: i64 = (1 << 52) - 1;
 
 pub struct Storage {

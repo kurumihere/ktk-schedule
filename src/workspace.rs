@@ -262,7 +262,6 @@ pub struct Workspace {
     pub subgroup: String,
     pub group: i64,
     pub teacher: String,
-    branch: String,
     pub session_id: String,
 }
 
@@ -281,7 +280,6 @@ impl Workspace {
             subgroup: String::new(),
             group: 0,
             teacher: String::new(),
-            branch: String::new(),
             session_id: String::new(),
         })
     }

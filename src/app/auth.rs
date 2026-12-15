@@ -82,7 +82,7 @@ impl App {
         let mut this_week = None;
         let detect = async {
             for offset in [0, 7] {
-                let week = shift(today, offset).and_then(|d| Week::new(d, self.config.timezone));
+                let week = shift(today, offset).map(Week::new);
                 let Ok(week) = week else { break };
                 let result = if offset == 0 {
                     client.schedule(group, week, "personal").await
@@ -181,9 +181,7 @@ impl App {
 
     /// Access to a group can be denied while the personal session remains valid.
     pub(super) async fn session_alive(&self, account: &Account, session: &Session) -> bool {
-        let Ok(week) = Week::new(self.now().date_naive(), self.config.timezone) else {
-            return true;
-        };
+        let week = Week::new(self.now().date_naive());
         let scope = if account.teacher_hash.is_empty() {
             "personal".to_owned()
         } else {

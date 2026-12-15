@@ -155,8 +155,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     let ids = limited_file_ids(
         subjects
             .iter()
-            .flat_map(|s| s.extra_data.homework.files.iter().copied())
-            .chain(assets.submissions.values().copied()),
+            .flat_map(|s| s.extra_data.homework.files.iter().copied()),
     )?;
     if ids.is_empty() {
         app.send(a.id, tr!(NO_FILES)).await?;
