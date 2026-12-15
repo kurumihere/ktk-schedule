@@ -92,18 +92,7 @@ async fn handle_localized(app: Arc<App>, message: Message) -> Result<()> {
         .is_some_and(|text| command(text).0.split('@').next() == Some("/announce"));
     let deadline = std::time::Duration::from_secs(if broadcast { 3600 } else { 120 });
     let work = message_inner(&app, &message);
-    tokio::select! {
-        _ = app.cancel.cancelled() => (),
-        result = tokio::time::timeout(deadline, work) => {
-            match result {
-                Ok(Ok(())) => (),
-                Ok(Err(error)) if login_required(&error) => { let _ = app.send(id, tr!(LOGIN_AGAIN)).await; }
-                Ok(Err(error)) => { tracing::warn!(chat_id=id, error=%error, "message handler failed"); let _ = app.send(id, tr!(REQUEST_FAILED)).await; }
-                Err(_) => { let _ = app.send(id, tr!(TIMEOUT)).await; }
-            }
-        }
-    }
-    Ok(())
+    run_handler(&app, id, deadline, work, tr!(REQUEST_FAILED)).await
 }
 
 async fn message_inner(app: &App, message: &Message) -> Result<()> {

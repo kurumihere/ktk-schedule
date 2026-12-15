@@ -93,6 +93,9 @@ impl App {
         view: &View,
     ) -> Result<()> {
         if let Err(error) = self.show(account, view, None, false).await {
+            if telegram::delivery_blocked(&error) {
+                return Err(error);
+            }
             if !login_required(&error) {
                 tracing::warn!(user_id = id, error = %error, "schedule failed");
             }

@@ -1,5 +1,5 @@
 use crate::{
-    app::{App, CallbackOutcome, command, failure, login_failure, login_required, parse_group_id},
+    app::{App, CallbackOutcome, command, login_failure, login_required, parse_group_id},
     i18n::Language,
     model::*,
     render,
@@ -53,6 +53,46 @@ async fn language(app: &App, user: &User) -> Language {
             fallback
         }
     }
+}
+
+pub(crate) fn delivery_blocked(error: &anyhow::Error) -> bool {
+    use teloxide::{ApiError, RequestError};
+    matches!(
+        error.downcast_ref::<RequestError>(),
+        Some(
+            RequestError::RetryAfter(_)
+                | RequestError::Api(ApiError::BotBlocked | ApiError::UserDeactivated)
+        )
+    )
+}
+
+async fn run_handler(
+    app: &App,
+    id: i64,
+    deadline: std::time::Duration,
+    work: impl Future<Output = Result<()>>,
+    fallback: &'static str,
+) -> Result<()> {
+    let result = tokio::select! {
+        _ = app.cancel.cancelled() => return Ok(()),
+        result = tokio::time::timeout(deadline, work) => result,
+    };
+    let reply = match result {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(error)) if delivery_blocked(&error) => return Ok(()),
+        Ok(Err(error)) if login_required(&error) => tr!(LOGIN_AGAIN),
+        Ok(Err(error)) => {
+            tracing::warn!(chat_id = id, %error, "telegram handler failed");
+            fallback
+        }
+        Err(_) => tr!(TIMEOUT),
+    };
+    if let Err(error) = app.send(id, reply).await
+        && !delivery_blocked(&error)
+    {
+        tracing::warn!(chat_id = id, %error, "could not send error message");
+    }
+    Ok(())
 }
 
 mod callbacks;

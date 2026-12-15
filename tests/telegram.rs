@@ -1074,3 +1074,20 @@ async fn teacher_menu_skips_subgroups_and_reuses_the_group_prompt() {
         Some(270)
     );
 }
+
+#[tokio::test]
+async fn blocked_bot_does_not_send_a_second_error_message() {
+    use wiremock::{Mock, ResponseTemplate, matchers::path_regex};
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    Mock::given(path_regex("(?i)/sendmessage$"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({
+            "ok": false, "error_code": 403, "description": "Forbidden: bot was blocked by the user"
+        })))
+        .with_priority(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    handle_message(app, message(42, "/start")).await.unwrap();
+}

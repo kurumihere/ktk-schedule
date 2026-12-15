@@ -31,17 +31,14 @@ async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
         return Ok(());
     };
     let work = callback_inner(&app, id, message.id(), data);
-    tokio::select! {
-        _ = app.cancel.cancelled() => (),
-        result = tokio::time::timeout(std::time::Duration::from_secs(120), work) => {
-            match result {
-                Ok(Ok(())) => (),
-                Ok(Err(error)) => { tracing::warn!(chat_id=id,error=%error,"callback failed"); let _ = app.send(id, failure(&error)).await; }
-                Err(_) => { let _ = app.send(id, tr!(TIMEOUT)).await; }
-            }
-        }
-    }
-    Ok(())
+    run_handler(
+        &app,
+        id,
+        std::time::Duration::from_secs(120),
+        work,
+        tr!(SCHEDULE_FAILED),
+    )
+    .await
 }
 
 async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> Result<()> {
