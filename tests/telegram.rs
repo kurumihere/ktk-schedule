@@ -1121,3 +1121,31 @@ async fn blocked_bot_does_not_send_a_second_error_message() {
         .await;
     handle_message(app, message(42, "/start")).await.unwrap();
 }
+
+#[tokio::test]
+async fn returning_to_own_group_preserves_saved_subgroup_preferences() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    for show_all in [true, false] {
+        app.storage
+            .set_subgroup(42, "right", show_all)
+            .await
+            .unwrap();
+        let mut view = View::own(&account, date());
+        view.group = Some(270);
+        view.subgroup = "left".into();
+        app.storage.save_view(42, 100, &view).await.unwrap();
+        handle_callback(app.clone(), callback(42, 100, "schedule:my"))
+            .await
+            .unwrap();
+        let saved = app.storage.account(42).await.unwrap().unwrap();
+        assert_eq!(saved.show_all, show_all);
+        assert_eq!(saved.subgroup, "right");
+        assert_eq!(
+            app.storage.view(42, 100).await.unwrap().unwrap(),
+            View::own(&saved, date())
+        );
+    }
+}

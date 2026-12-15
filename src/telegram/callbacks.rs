@@ -87,15 +87,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
                 app.pending_groups.insert(id, message.0).await;
                 return Ok(());
             }
-            "schedule:my" => {
-                let date = view.date;
-                view = View::own(&a, date);
-                if a.teacher_hash.is_empty() {
-                    view.subgroup = a.personal_subgroup.clone();
-                    view.show_all = false;
-                    app.storage.set_subgroup(id, &view.subgroup, false).await?;
-                }
-            }
+            "schedule:my" => view = View::own(&a, view.date),
             "schedule:download" => {
                 return download(app, &a, &view).await;
             }
