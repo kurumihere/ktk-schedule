@@ -221,18 +221,8 @@ async fn account_action(
         }
         "menu:group" => {
             let Some(mid) = message else { return Ok(()) };
-            let mut view = View::own(&a, app.now().date_naive());
-            view.screen = Screen::GroupInput;
-            app.present(
-                id,
-                message,
-                tr!(GROUP_PROMPT),
-                Keyboard::new(vec![back("menu:home")]),
-                &view,
-            )
-            .await?;
-            app.pending_groups.insert(id, mid.0).await;
-            return Ok(());
+            let view = View::own(&a, app.now().date_naive());
+            return prompt_group(app, id, mid, view, "menu:home").await;
         }
         "menu:settings" => (),
         "menu:notify:on" | "menu:notify:off" => {
@@ -277,5 +267,25 @@ async fn account_action(
         _ => return Ok(()),
     }
     app.panel(id, message, tr!(SETTINGS), settings(&a)).await?;
+    Ok(())
+}
+
+pub(super) async fn prompt_group(
+    app: &App,
+    id: i64,
+    message: MessageId,
+    mut view: View,
+    back_target: &str,
+) -> Result<()> {
+    view.screen = Screen::GroupInput;
+    app.present(
+        id,
+        Some(message),
+        tr!(GROUP_PROMPT),
+        Keyboard::new(vec![back(back_target)]),
+        &view,
+    )
+    .await?;
+    app.pending_groups.insert(id, message.0).await;
     Ok(())
 }

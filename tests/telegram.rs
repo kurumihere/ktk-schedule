@@ -321,6 +321,10 @@ async fn navigation_in_another_message_keeps_group_input_active() {
     handle_callback(app.clone(), callback(42, 101, "menu:group"))
         .await
         .unwrap();
+    assert_eq!(
+        last_edit(&server).await["reply_markup"]["inline_keyboard"],
+        json!([[{"text": "Назад", "callback_data": "menu:home"}]])
+    );
     for action in ["schedule:back", "menu:home"] {
         handle_callback(app.clone(), callback(42, 100, action))
             .await
@@ -348,6 +352,10 @@ async fn back_cancels_group_input() {
     handle_callback(app.clone(), callback(42, 100, "schedule:group:select"))
         .await
         .unwrap();
+    assert_eq!(
+        last_edit(&server).await["reply_markup"]["inline_keyboard"],
+        json!([[{"text": "Назад", "callback_data": "schedule:back"}]])
+    );
     assert_eq!(app.pending_groups.get(&42).await, Some(100));
     handle_callback(app.clone(), callback(42, 100, "schedule:back"))
         .await

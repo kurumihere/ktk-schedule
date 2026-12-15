@@ -75,17 +75,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
         CallbackOutcome::Done => return Ok(()),
         CallbackOutcome::Unhandled => match data {
             "schedule:group:select" => {
-                view.screen = Screen::GroupInput;
-                app.present(
-                    id,
-                    Some(message),
-                    tr!(GROUP_PROMPT),
-                    Keyboard::new(vec![vec![button(tr!(BACK), "schedule:back")]]),
-                    &view,
-                )
-                .await?;
-                app.pending_groups.insert(id, message.0).await;
-                return Ok(());
+                return menu::prompt_group(app, id, message, view, "schedule:back").await;
             }
             "schedule:my" => view = View::own(&a, view.date),
             "schedule:download" => {
