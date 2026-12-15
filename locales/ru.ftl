@@ -94,6 +94,16 @@ current-week = Текущая неделя
 
 pair = { $pair } пара
 empty = пусто
+lesson-theory = Теория
+lesson-practice = Практика
+lesson-lab = Лабораторная
+lesson-lecture = Лекция
+lesson-exam = Экзамен
+lesson-credit = Зачёт
+lesson-graded-credit = Дифф. зачёт
+lesson-seminar = Семинар
+lesson-consultation = Консультация
+lesson-independent = Самостоятельная работа
 grade = Оценка
 mark = Отметка
 group = Группа

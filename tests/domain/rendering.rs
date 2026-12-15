@@ -92,8 +92,15 @@ fn zero_based_calls_match_website_times_and_durations() {
 
 #[test]
 fn student_schedule_text_is_preserved() {
-    let day: ScheduleDay = serde_json::from_value(json!({"Date":"2026-09-01T00:00:00Z", "CallPreset":1,"MaxPair":6,"Subjects":[{"Pair":1,"Discipline":"Математика","Teacher":"Иванов И. И.","Group":"269","LectureHall":42,"Appraisal":5,"Mark":128,"ExtraData":{"Sheet":7,"Homework":{"Task":" Решить пример ","Webinar":" https://example.test/lesson ","Files":[10]}}}]})).unwrap();
+    let day: ScheduleDay = serde_json::from_value(json!({"Date":"2026-09-01T00:00:00Z", "CallPreset":1,"MaxPair":6,"Subjects":[{"Pair":1,"Discipline":"Математика","Teacher":"Иванов И. И.","Group":"269","LectureHall":42,"ExtendedData":{"PairType":5},"Appraisal":5,"Mark":128,"ExtraData":{"Sheet":7,"Homework":{"Task":" Решить пример ","Webinar":" https://example.test/lesson ","Files":[10]}}}]})).unwrap();
     let refs = ReferenceData {
+        types: HashMap::from([(
+            5,
+            PairType {
+                id: 5,
+                name: "Практическое занятие".into(),
+            },
+        )]),
         halls: HashMap::from([(
             42,
             Hall {
@@ -114,7 +121,6 @@ fn student_schedule_text_is_preserved() {
                 }],
             },
         )]),
-        ..Default::default()
     };
 
     let assets = Assets {
@@ -139,7 +145,7 @@ fn student_schedule_text_is_preserved() {
     });
     assert_eq!(
         text,
-        "Сегодня | 01.09.2026\n\n1 пара [90 мин] | Математика\n08:00 - 09:30\nидёт 30 мин, осталось 1 ч\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
+        "Сегодня | 01.09.2026\n\n1 пара [90 мин] | Математика\n08:00 - 09:30 | Практика\nидёт 30 мин, осталось 1 ч\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
     );
 }
 

@@ -54,11 +54,17 @@ pub fn timings(preset: &Preset) -> HashMap<i64, (i64, i64)> {
 pub(super) fn write_time(
     out: &mut String,
     time: Option<&(i64, i64)>,
+    kind: Option<&str>,
     today: bool,
     now: DateTime<Tz>,
 ) {
-    let Some(&(start, end)) = time else { return };
-    writeln!(
+    let Some(&(start, end)) = time else {
+        if let Some(kind) = kind {
+            writeln!(out, "{kind}").unwrap();
+        }
+        return;
+    };
+    write!(
         out,
         "{:02}:{:02} - {:02}:{:02}",
         start / 60,
@@ -67,6 +73,10 @@ pub(super) fn write_time(
         end % 60
     )
     .unwrap();
+    if let Some(kind) = kind {
+        write!(out, " | {kind}").unwrap();
+    }
+    out.push('\n');
     if today {
         let seconds = i64::from(now.num_seconds_from_midnight());
         if seconds >= start * 60 && seconds < end * 60 {

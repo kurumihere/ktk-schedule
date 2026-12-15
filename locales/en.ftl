@@ -94,6 +94,16 @@ current-week = Current week
 
 pair = Class { $pair }
 empty = Free period
+lesson-theory = Theory
+lesson-practice = Practice
+lesson-lab = Lab
+lesson-lecture = Lecture
+lesson-exam = Exam
+lesson-credit = Pass/fail test
+lesson-graded-credit = Graded test
+lesson-seminar = Seminar
+lesson-consultation = Consultation
+lesson-independent = Independent study
 grade = Grade
 mark = Attendance
 group = Group

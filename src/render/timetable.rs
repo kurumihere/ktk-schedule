@@ -6,6 +6,28 @@ pub struct Assets {
     pub documents: HashMap<i64, Document>,
 }
 
+fn lesson_label(name: &str) -> &str {
+    let name = name.trim();
+    match name.to_lowercase().as_str() {
+        "теоретическое занятие" | "теория" => tr!(LESSON_THEORY),
+        "практическое занятие" | "практика" => tr!(LESSON_PRACTICE),
+        "лабораторная работа" | "лабораторное занятие" => {
+            tr!(LESSON_LAB)
+        }
+        "лекция" => tr!(LESSON_LECTURE),
+        "экзамен" => tr!(LESSON_EXAM),
+        "зачет" | "зачёт" => tr!(LESSON_CREDIT),
+        "дифференцированный зачет" | "дифференцированный зачёт" =>
+        {
+            tr!(LESSON_GRADED_CREDIT)
+        }
+        "семинар" => tr!(LESSON_SEMINAR),
+        "консультация" => tr!(LESSON_CONSULTATION),
+        "самостоятельная работа" => tr!(LESSON_INDEPENDENT),
+        _ => name,
+    }
+}
+
 fn write_assessment(out: &mut String, grade: i64, mark: i64) {
     let suffix = match mark {
         128 => "+",
@@ -131,7 +153,7 @@ fn render_day(
         if items.peek().is_none() {
             write_pair_header(&mut out);
             writeln!(out, " | {}", tr!(EMPTY)).unwrap();
-            write_time(&mut out, slot, false, now);
+            write_time(&mut out, slot, None, false, now);
             out.push('\n');
         }
         for s in items {
@@ -142,10 +164,12 @@ fn render_day(
                 write!(out, " [{}]", if sub == "left" { 1 } else { 2 }).unwrap();
             }
             writeln!(out, " | {}", s.discipline).unwrap();
-            write_time(&mut out, slot, today, now);
-            if let Some(t) = refs.types.get(&s.extended_data.pair_type) {
-                writeln!(out, "{}", t.name).unwrap();
-            }
+            let kind = refs
+                .types
+                .get(&s.extended_data.pair_type)
+                .map(|t| lesson_label(&t.name))
+                .filter(|name| !name.is_empty());
+            write_time(&mut out, slot, kind, today, now);
             if matches!(audience, Audience::Private { teacher: false, .. }) {
                 write_assessment(&mut out, s.appraisal, s.mark);
             }
@@ -229,6 +253,21 @@ pub(crate) fn write_filename(out: &mut String, name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lesson_labels_preserve_unrecognized_names() {
+        use crate::i18n::Language;
+        Language::Ru.sync_scope(|| {
+            assert_eq!(lesson_label(" Теоретическое занятие "), "Теория");
+            assert_eq!(lesson_label("ПРАКТИЧЕСКОЕ ЗАНЯТИЕ"), "Практика");
+            assert_eq!(lesson_label("Дифференцированный зачет"), "Дифф. зачёт");
+            assert_eq!(lesson_label("Экзамен по модулю"), "Экзамен по модулю");
+        });
+        Language::En.sync_scope(|| {
+            assert_eq!(lesson_label("Экзамен"), "Exam");
+            assert_eq!(lesson_label("Лабораторная работа"), "Lab");
+        });
+    }
 
     #[test]
     fn grade_modifiers_and_attendance_are_distinct() {
