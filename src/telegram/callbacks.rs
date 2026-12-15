@@ -100,17 +100,19 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
                 return download(app, &a, &view).await;
             }
             _ if data.starts_with("schedule:day:") => {
-                let index: usize = data.trim_start_matches("schedule:day:").parse()?;
-                let loaded = app.load(&a, &view, false).await?;
-                let Some(day) = loaded.days.get(index) else {
+                let Some(date) = data
+                    .strip_prefix("schedule:day:")
+                    .and_then(|value| value.parse::<NaiveDate>().ok())
+                    .filter(|date| {
+                        within_reach(*date, app.now().date_naive())
+                            && week_start(*date) == view.week()
+                    })
+                else {
+                    app.send(id, tr!(STALE_MESSAGE)).await?;
                     return Ok(());
                 };
-                view.select_date(
-                    day_date(&day.date, app.config.timezone)
-                        .ok_or_else(|| anyhow!("invalid schedule date"))?,
-                );
+                view.select_date(date);
                 view.screen = Screen::Schedule;
-                return app.show_loaded(&a, &view, Some(message), &loaded).await;
             }
             _ => return Ok(()),
         },

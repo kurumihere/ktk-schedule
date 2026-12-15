@@ -122,16 +122,12 @@ pub fn short_week_label(date: NaiveDate) -> String {
     )
 }
 
-pub fn short_day(day: &ScheduleDay, tz: Tz) -> String {
-    day_date(&day.date, tz)
-        .map(|d| {
-            format!(
-                "{} {}",
-                tr!(DAYS)[d.weekday().num_days_from_monday() as usize],
-                d.format("%d.%m")
-            )
-        })
-        .unwrap_or_else(|| day.date.clone())
+pub fn short_day(date: NaiveDate) -> String {
+    format!(
+        "{} {}",
+        tr!(DAYS)[date.weekday().num_days_from_monday() as usize],
+        date.format("%d.%m")
+    )
 }
 
 /// Telegram measures text length in UTF-16 code units.

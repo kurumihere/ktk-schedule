@@ -751,6 +751,36 @@ async fn inline_waits_for_account_changes_before_reading_the_session() {
 }
 
 #[tokio::test]
+async fn day_buttons_only_select_dates_in_the_displayed_week() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let view = View::own(&account, date());
+    app.storage.save_view(42, 100, &view).await.unwrap();
+    for (action, expected) in [
+        ("schedule:day:2026-09-02", "2026-09-02"),
+        ("schedule:day:2026-09-08", "2026-09-02"),
+        ("schedule:day:1", "2026-09-02"),
+    ] {
+        handle_callback(app.clone(), callback(42, 100, action))
+            .await
+            .unwrap();
+        assert_eq!(
+            app.storage
+                .view(42, 100)
+                .await
+                .unwrap()
+                .unwrap()
+                .date
+                .to_string(),
+            expected
+        );
+    }
+    assert_eq!(sent_messages(&server).await.len(), 2);
+}
+
+#[tokio::test]
 async fn week_navigation_respects_the_date_limit_in_both_directions() {
     use ktk_schedule::{
         app::CallbackOutcome,

@@ -14,9 +14,6 @@ pub fn schedule_keyboard(
     teacher: bool,
     is_personal: bool,
 ) -> Keyboard {
-    let index = days
-        .iter()
-        .position(|d| day_date(&d.date, tz) == Some(view.date));
     let selected_today = view.date == today;
     let can_move = |delta| shift(view.date, delta).is_ok_and(|date| within_reach(date, today));
     let mut rows = vec![
@@ -76,14 +73,18 @@ pub fn schedule_keyboard(
             "schedule:download",
         )]);
     }
-    // Days without pairs get no button; `schedule:day:{i}` keeps the index into `days`.
-    for (i, day) in days
-        .iter()
-        .enumerate()
-        .filter(|(_, day)| !non_school_day_scoped(day, view, teacher, is_personal))
-    {
-        let label = selected(index == Some(i), render::short_day(day, tz));
-        rows.push(vec![button(label, format!("schedule:day:{i}"))]);
+    for day in days {
+        let Some(date) = day_date(&day.date, tz) else {
+            continue;
+        };
+        if week_start(date) != view.week()
+            || !within_reach(date, today)
+            || non_school_day_scoped(day, view, teacher, is_personal)
+        {
+            continue;
+        }
+        let label = selected(date == view.date, render::short_day(date));
+        rows.push(vec![button(label, format!("schedule:day:{date}"))]);
     }
     rows.push(vec![button(tr!(MENU_BUTTON), "menu:home")]);
     Keyboard::new(rows)
