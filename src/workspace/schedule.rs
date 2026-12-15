@@ -2,7 +2,22 @@ use super::*;
 
 impl Workspace {
     pub async fn schedule(&self, group: i64, week: Week, scope: &str) -> Result<Vec<ScheduleDay>> {
-        let week_start = week.start.format("%Y-%m-%d").to_string();
+        let mut days = self.timetable(group, week, scope).await?;
+        if !scope.starts_with("teacher:") && self.teacher.is_empty() {
+            let group = scope.starts_with("group:").then(|| group.to_string());
+            self.lesson_extras(&mut days, group.as_deref(), &week.start.to_string())
+                .await;
+        }
+        Ok(days)
+    }
+
+    pub(crate) async fn timetable(
+        &self,
+        group: i64,
+        week: Week,
+        scope: &str,
+    ) -> Result<Vec<ScheduleDay>> {
+        let week_start = week.start.to_string();
         let result = if scope.starts_with("group:") {
             let group = group.to_string();
             self.call(
@@ -21,37 +36,36 @@ impl Workspace {
         if let Some(error) = server_error(&result) {
             return Err(error);
         }
-        let (mut days, refs) = digital_week(&result)?;
+        let (days, refs) = digital_week(&result)?;
         self.absorb_references(refs).await;
-        if !scope.starts_with("teacher:") && self.teacher.is_empty() {
-            let group = scope.starts_with("group:").then(|| group.to_string());
-            self.lesson_extras(&mut days, group.as_deref(), &week_start)
-                .await;
-        }
         Ok(days)
     }
 
     /// Load optional assignments and webinars independently of the timetable.
     async fn lesson_extras(&self, days: &mut [ScheduleDay], group: Option<&str>, week_start: &str) {
-        let wanted: Vec<_> = days
-            .iter()
-            .enumerate()
-            .flat_map(|(d, day)| {
-                day.subjects.iter().enumerate().filter_map(move |(i, s)| {
-                    let (homework, webinar) =
-                        (s.extended_data.has_homework, s.extended_data.remote);
-                    (s.extra_data.sheet > 0 && (homework || webinar)).then_some((
-                        d,
-                        i,
-                        s.extra_data.sheet,
-                        homework,
-                        webinar,
-                    ))
-                })
-            })
-            .take(MAX_LESSON_EXTRAS / 2)
-            .collect();
-        let results = stream::iter(wanted.into_iter().map(|(d, i, journal, homework, webinar)| async move {
+        // A journal can appear in several slots. Each endpoint counts once per journal.
+        let mut wanted = HashMap::new();
+        let mut remaining = MAX_LESSON_EXTRAS;
+        for subject in days.iter().flat_map(|day| &day.subjects) {
+            let journal = subject.extra_data.sheet;
+            let info = &subject.extended_data;
+            if journal <= 0 || !(info.has_homework || info.remote) {
+                continue;
+            }
+            let (homework, webinar) = wanted.entry(journal).or_insert((false, false));
+            if info.has_homework && !*homework {
+                *homework = true;
+                remaining -= 1;
+            }
+            if remaining > 0 && info.remote && !*webinar {
+                *webinar = true;
+                remaining -= 1;
+            }
+            if remaining == 0 {
+                break;
+            }
+        }
+        let results = stream::iter(wanted.into_iter().map(|(journal, (homework, webinar))| async move {
             let (task, link) = tokio::join!(
                 async {
                     if !homework {
@@ -74,18 +88,23 @@ impl Workspace {
                         .flatten()
                 }
             );
-            (d, i, task, link)
+            (journal, (task, link))
         }))
-        .buffered(4)
-        .collect::<Vec<_>>()
+        .buffer_unordered(4)
+        .collect::<HashMap<_, _>>()
         .await;
-        for (d, i, task, link) in results {
-            let homework = &mut days[d].subjects[i].extra_data.homework;
-            if let Some(task) = task {
-                *homework = task;
+        for subject in days.iter_mut().flat_map(|day| &mut day.subjects) {
+            let Some((task, link)) = results.get(&subject.extra_data.sheet) else {
+                continue;
+            };
+            let homework = &mut subject.extra_data.homework;
+            if subject.extended_data.has_homework
+                && let Some(task) = task
+            {
+                homework.clone_from(task);
             }
-            if link.is_some() {
-                homework.webinar = link;
+            if subject.extended_data.remote {
+                homework.webinar.clone_from(link);
             }
         }
     }

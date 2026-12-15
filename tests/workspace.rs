@@ -39,11 +39,69 @@ async fn teachers_can_open_both_personal_and_group_schedules() {
 async fn files_and_homework_are_discovered_and_downloaded() {
     let college = College::start(false).await;
     let client = college.login().await;
-    client.schedule(269, week(), "personal").await.unwrap();
+    let days = client.schedule(269, week(), "personal").await.unwrap();
+    assert_eq!(days.len(), 2);
+    for day in days {
+        assert_eq!(day.subjects[0].extra_data.homework.files, [10]);
+    }
+    let requests = college.server.received_requests().await.unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r.url.path() == DEFAULT_DIGITAL_STUDENT_HOMEWORK)
+            .count(),
+        1
+    );
     assert_eq!(client.document(10).await.unwrap().caption, "task.pdf");
     let (bytes, name) = client.download(10).await.unwrap();
     assert_eq!(tokio::fs::read(&bytes).await.unwrap(), b"%PDF-test");
     assert_eq!(name, "task.pdf");
+}
+
+#[tokio::test]
+async fn lesson_request_limit_counts_homework_and_webinars_separately() {
+    use ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_WEBINAR;
+    use serde_json::json;
+    let college = College::start(false).await;
+    let client = college.login().await;
+    let mut data = digital_week("2026-08-31", "Math", "middle", "269");
+    let result = &mut data["result"];
+    result["references"]["auditoriums"] = json!([{"auditoriumId":900,"variant":"virtual"}]);
+    let pairs: Vec<_> = (1..=41)
+        .map(|id| {
+            json!({
+                "pairNumber":id, "lesson":{"disciplineShortName":"Math","journalId":id,
+                "hasHomework":true, "auditoriumId":if id == 1 {900} else {389}}
+            })
+        })
+        .collect();
+    result["days"] = json!([{"date":"2026-08-31","pages":[{"pairs":pairs}]}]);
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&data)))
+        .with_priority(1)
+        .mount(&college.server)
+        .await;
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT_WEBINAR))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(
+            &json!({"result":{"webinar":"https://meet.example/1"}}),
+        )))
+        .mount(&college.server)
+        .await;
+    let days = client.schedule(269, week(), "personal").await.unwrap();
+    let subjects = &days[0].subjects;
+    assert_eq!(
+        subjects[0].extra_data.homework.webinar.as_deref(),
+        Some("https://meet.example/1")
+    );
+    assert_eq!(
+        subjects[38].extra_data.homework.task.as_deref(),
+        Some("Do it")
+    );
+    assert!(subjects[39].extra_data.homework.task.is_none());
+    let requests = college.server.received_requests().await.unwrap();
+    let count = |path: &str| requests.iter().filter(|r| r.url.path() == path).count();
+    assert_eq!(count(DEFAULT_DIGITAL_STUDENT_HOMEWORK), 39);
+    assert_eq!(count(DEFAULT_DIGITAL_STUDENT_WEBINAR), 1);
 }
 
 #[tokio::test]
@@ -190,7 +248,6 @@ async fn attachment_batches_are_bounded_before_metadata_requests() {
         college.server.received_requests().await.unwrap().len(),
         before
     );
-    let _ = DEFAULT_DIGITAL_STUDENT_HOMEWORK;
 }
 
 #[tokio::test]
