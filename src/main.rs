@@ -2,20 +2,29 @@ use anyhow::Result;
 use std::io::IsTerminal;
 
 const HELP: &str = "\
-ktk-schedule [--check | --version | --help]
+Telegram schedule bot for KTK
 
-Telegram schedule bot for KTK. Settings come from the environment (.env in the
-working directory for local runs) and secrets also from systemd credentials.
+Usage: ktk-schedule [OPTION]
 
-  --check    validate the configuration, open and migrate SQLite, and verify that
-             CREDENTIALS_SECRET reads the saved sessions; nothing is sent anywhere
-  --version  print the version";
+Run without options to start the bot.
+
+Options:
+      --check    Validate settings, apply SQLite migrations and check saved
+                 session decryption without contacting Telegram or KTK
+      --env      Print a sample .env file with all settings
+  -V, --version  Print the version and Git revision when available
+  -h, --help     Show this help
+
+Configuration:
+  Set BOT_TOKEN and CREDENTIALS_SECRET in the environment or a local .env file.
+  Environment variables override .env. Systemd credentials take precedence
+  for both secrets.";
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [flag] if flag == "--version" => {
+        [flag] if flag == "--version" || flag == "-V" => {
             let version = env!("CARGO_PKG_VERSION");
             match option_env!("KTK_REVISION") {
                 Some(hash) => println!("ktk-schedule {version} ({hash})"),
@@ -23,7 +32,11 @@ async fn main() -> Result<()> {
             }
             return Ok(());
         }
-        [flag] if flag == "--help" => {
+        [flag] if flag == "--env" => {
+            print!("{}", include_str!("../.env.example"));
+            return Ok(());
+        }
+        [flag] if flag == "--help" || flag == "-h" => {
             println!("{HELP}");
             return Ok(());
         }
