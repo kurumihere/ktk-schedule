@@ -357,6 +357,55 @@ mod app {
     }
 
     #[tokio::test]
+    async fn failed_session_write_preserves_the_previous_login() {
+        let digital = Digital::start(false, "left").await;
+        let telegram = telegram_server().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("bot.sqlite3");
+        let app = digital_app(&digital, &telegram, path.to_str().unwrap()).await;
+        let account = app.sign_in(42, "1000204", "secret").await.unwrap();
+        let db = sqlx::SqlitePool::connect_with(
+            sqlx::sqlite::SqliteConnectOptions::new().filename(&path),
+        )
+        .await
+        .unwrap();
+        sqlx::query(
+            "CREATE TRIGGER reject_session BEFORE UPDATE ON sessions
+             BEGIN SELECT RAISE(ABORT, 'session write failed'); END",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let error = app.sign_in(42, "1000204", "secret").await.unwrap_err();
+        assert!(error.to_string().contains("session write failed"));
+        assert_eq!(*digital.revoked.lock().unwrap(), ["sess-2"]);
+        assert_eq!(
+            app.storage.session(42).await.unwrap().unwrap().session_id,
+            "sess-1"
+        );
+        app.load(&account, &today_view(&app, &account), true)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn failed_logout_keeps_the_saved_session_valid_after_restart() {
+        let digital = Digital::start(false, "left").await;
+        let telegram = telegram_server().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("bot.sqlite3");
+        let app = digital_app(&digital, &telegram, path.to_str().unwrap()).await;
+        let account = app.sign_in(42, "1000204", "secret").await.unwrap();
+        app.storage.close().await;
+        assert!(app.sign_out(42).await.is_err());
+        assert!(digital.revoked.lock().unwrap().is_empty());
+        let app = digital_app(&digital, &telegram, path.to_str().unwrap()).await;
+        app.load(&account, &today_view(&app, &account), true)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
     async fn a_session_that_ended_overnight_is_announced_once() {
         let digital = Digital::start(false, "left").await;
         let telegram = telegram_server().await;

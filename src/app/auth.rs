@@ -34,9 +34,21 @@ impl App {
             notify: false,
         };
         let record = client.session_record().await;
-        self.revoke_existing(id, Some(&record.session_id)).await;
-        self.storage.save_account(&account, &record).await?;
+        let previous = self.current_session_record(id).await;
+        // The site may reuse the previous session ID.
+        if let Err(error) = self.storage.save_account(&account, &record).await {
+            if previous.is_ok_and(|old| old.is_none_or(|old| old.session_id != record.session_id)) {
+                self.revoke(id, &record).await;
+            }
+            return Err(error);
+        }
+        self.sessions.invalidate(&id).await;
         self.invalidate_user_caches(id).await?;
+        if let Ok(Some(old)) = previous
+            && old.session_id != record.session_id
+        {
+            self.revoke(id, &old).await;
+        }
         let session = Arc::new(Session::new(client, record.cookie));
         if let Some((week, days)) = this_week
             && account.teacher_hash.is_empty()
@@ -101,20 +113,19 @@ impl App {
         Ok(())
     }
 
-    /// End the account's previous site session, unless `except` matches the same session id.
-    async fn revoke_existing(&self, id: i64, except: Option<&str>) {
-        let previous = match self.sessions.get(&id).await {
-            Some(session) => Some(session.client.session_record().await),
-            None => self.storage.session(id).await.ok().flatten(),
-        };
-        if let Some(previous) =
-            previous.filter(|p| !p.session_id.is_empty() && except != Some(p.session_id.as_str()))
-        {
-            self.revoke(id, &previous).await;
+    async fn current_session_record(&self, id: i64) -> Result<Option<SessionRecord>> {
+        match self.sessions.get(&id).await {
+            Some(session) => Ok(Some(session.client.session_record().await)),
+            None => self.storage.session(id).await.inspect_err(|error| {
+                tracing::warn!(user_id = id, %error, "could not read previous session");
+            }),
         }
     }
 
     async fn revoke(&self, id: i64, record: &SessionRecord) {
+        if record.session_id.is_empty() {
+            return;
+        }
         let revoke = async {
             Workspace::from_session(&self.site, record)?
                 .revoke_session()
@@ -208,9 +219,13 @@ impl App {
 
     // The caller holds the user lock.
     pub async fn sign_out(&self, id: i64) -> Result<()> {
-        self.revoke_existing(id, None).await;
+        let previous = self.current_session_record(id).await;
         self.storage.delete_account(id).await?;
         self.sessions.invalidate(&id).await;
-        self.invalidate_user_caches(id).await
+        self.invalidate_user_caches(id).await?;
+        if let Ok(Some(record)) = previous {
+            self.revoke(id, &record).await;
+        }
+        Ok(())
     }
 }
