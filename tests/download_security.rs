@@ -60,7 +60,6 @@ impl Server {
                         let upstream = upstream.clone();
                         let signal = signal.clone();
                         connections.spawn(async move {
-                            // The downloader deliberately disconnects once its limit is reached.
                             let _ = serve(socket, client, &upstream, body, size, signal).await;
                         });
                     }
@@ -156,7 +155,7 @@ async fn serve(
                 return Ok(());
             }
         }
-        // A lying, oversized Content-Length must be rejected before waiting for a body.
+        // Reject an oversized Content-Length before reading the body.
         if matches!(body, Body::Length) && size > FILE_LIMIT {
             socket.flush().await?;
             std::future::pending::<()>().await;

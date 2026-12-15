@@ -23,7 +23,6 @@ impl Workspace {
         }
         let (mut days, refs) = digital_week(&result)?;
         self.absorb_references(refs).await;
-        // Tasks and webinars are separate per lesson; a teacher's week has its own calls.
         if !scope.starts_with("teacher:") && self.teacher.is_empty() {
             let group = scope.starts_with("group:").then(|| group.to_string());
             self.lesson_extras(&mut days, group.as_deref(), &week_start)
@@ -32,8 +31,7 @@ impl Workspace {
         Ok(days)
     }
 
-    /// Fill in the task (text, deadline, files) of lessons flagged `hasHomework` and the
-    /// webinar of distance lessons. Extras are best effort: the week stands without them.
+    /// Load optional assignments and webinars independently of the timetable.
     async fn lesson_extras(&self, days: &mut [ScheduleDay], group: Option<&str>, week_start: &str) {
         let wanted: Vec<_> = days
             .iter()
@@ -129,8 +127,7 @@ impl Workspace {
         Ok(value)
     }
 
-    /// `{homework: {task, deadline, files: [{userFileId, caption, ...}]} | null}`; the group
-    /// variant may add `status`, and `restricted` gives `None` like a missing task.
+    /// Restricted and missing assignments both return `None`.
     async fn lesson_homework(
         &self,
         journal: i64,
@@ -192,7 +189,6 @@ impl Workspace {
         }))
     }
 
-    /// `{webinar: "https://..." | null}` (the group variant may add `status`).
     async fn lesson_webinar(
         &self,
         journal: i64,
@@ -215,13 +211,11 @@ impl Workspace {
             .map(Into::into))
     }
 
-    /// Reference data for rendering, accumulated in memory from digital weeks.
     pub async fn references(&self) -> Arc<ReferenceData> {
         self.digital_refs.read().await.clone()
     }
 
-    /// Start a session with the last persisted references, so cached weeks keep their
-    /// hall names and lesson times even before this session fetched anything.
+    /// Restore references for offline rendering.
     pub async fn seed_references(&self, refs: ReferenceData) {
         self.absorb_references(refs).await;
     }
@@ -234,8 +228,7 @@ impl Workspace {
         }
     }
 }
-/// Lesson extras answer without `status` for the own timetable (HAR of 2026-11-03); a
-/// `status` other than `available` withholds the content.
+/// Personal lesson responses may omit `status`.
 fn restricted(value: &Value) -> bool {
     value
         .get("status")

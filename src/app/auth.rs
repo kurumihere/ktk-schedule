@@ -1,8 +1,7 @@
 use super::*;
 
 impl App {
-    /// Sign in with the user's credentials. The password reaches the site once and is
-    /// dropped here: only the resulting site session is stored.
+    /// Persist the site session without storing the password.
     pub async fn sign_in(&self, id: i64, login: &str, password: &str) -> Result<Account> {
         let client = tokio::time::timeout(
             Duration::from_secs(45),
@@ -39,7 +38,6 @@ impl App {
         self.storage.save_account(&account, &record).await?;
         self.invalidate_user_caches(id).await?;
         let session = Arc::new(Session::new(client, record.cookie));
-        // Detection already fetched this week's personal timetable: let /schedule reuse it.
         if let Some((week, days)) = this_week
             && account.teacher_hash.is_empty()
             && days.iter().any(|d| !d.subjects.is_empty())
@@ -62,8 +60,7 @@ impl App {
         Ok(account)
     }
 
-    /// The digital site does not name a student's subgroup, but a personal timetable lists
-    /// only the student's own split lessons. Looks at this week, then at the next one.
+    /// Infer a missing subgroup from personal lessons this week or next.
     async fn detect_subgroup(
         &self,
         client: &Workspace,
@@ -132,8 +129,7 @@ impl App {
         }
     }
 
-    /// The account's site session: in memory, or restored from the encrypted store. With no
-    /// password to sign in again, a missing or unreadable session means `LoginRequired`.
+    /// Restore cached sessions without a new login.
     pub async fn session(&self, account: &Account) -> Result<Arc<Session>> {
         self.sessions
             .try_get_with(account.id, async {
@@ -169,8 +165,7 @@ impl App {
         }
     }
 
-    /// A refused group timetable may be a permission matter; only a refused personal
-    /// timetable proves that the session itself is gone.
+    /// Access to a group can be denied while the personal session remains valid.
     pub(super) async fn session_alive(&self, account: &Account, session: &Session) -> bool {
         let Ok(week) = Week::new(self.now().date_naive(), self.config.timezone) else {
             return true;
@@ -187,7 +182,6 @@ impl App {
         )
     }
 
-    /// Cookies the site rotated must survive a restart, or the restored session is stale.
     pub(super) async fn persist_cookies(&self, id: i64, session: &Session) {
         let current = session.client.cookie_header();
         if *session
@@ -212,7 +206,7 @@ impl App {
         }
     }
 
-    // The caller holds lock_user, as for login, callbacks and notifications.
+    // The caller holds the user lock.
     pub async fn sign_out(&self, id: i64) -> Result<()> {
         self.revoke_existing(id, None).await;
         self.storage.delete_account(id).await?;

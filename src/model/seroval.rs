@@ -1,7 +1,6 @@
 use super::*;
 
-/// References (`t: 4`) expand to copies of earlier nodes, so a few kilobytes could
-/// otherwise decode into gigabytes. Real schedule weeks stay below 20 000 nodes.
+/// Limit the expanded node count because references duplicate earlier values.
 const MAX_SEROVAL_NODES: usize = 1 << 20;
 
 /// Characters seroval escapes in every string node (`serializeString`), in the order
@@ -19,8 +18,7 @@ const SEROVAL_ESCAPES: [(&str, char); 10] = [
     ("\\x3C", '<'),
 ];
 
-/// seroval `serializeString`: strings sent to a server function must be escaped exactly as the
-/// website escapes them, because the server unescapes every string node it receives.
+/// Match Seroval string escaping for server function arguments.
 pub fn seroval_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
@@ -32,7 +30,7 @@ pub fn seroval_escape(value: &str) -> String {
     out
 }
 
-/// seroval `deserializeString`: left-to-right, unknown sequences stay as they are.
+/// Preserve unknown escape sequences.
 pub fn seroval_unescape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut rest = value;
@@ -57,15 +55,14 @@ pub fn seroval_unescape(value: &str) -> String {
     out
 }
 
-/// A server function argument: the platform validates types, so ids go as numbers.
+/// The API expects numeric IDs.
 #[derive(Clone, Copy, Debug)]
 pub enum Field<'a> {
     Text(&'a str),
     Number(i64),
 }
 
-/// Server function payload: `{ data: { field: value, ... } }` serialized as a seroval tree,
-/// framed the way the website's own client sends it.
+/// Wrap arguments in the Seroval request envelope.
 pub fn seroval_fields(fields: &[(&str, Field)]) -> Value {
     let (keys, values): (Vec<_>, Vec<_>) = fields
         .iter()

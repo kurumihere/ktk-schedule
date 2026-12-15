@@ -12,7 +12,7 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectSystem=strict
 ProtectHome=yes
-# Reading a WAL database needs its shared-memory file: the state directory stays writable.
+# SQLite WAL readers need write access to shared memory.
 ReadWritePaths=/var/lib/ktk-schedule/%i /var/backups/ktk-schedule/%i
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_UNIX

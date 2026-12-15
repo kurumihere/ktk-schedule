@@ -1,7 +1,6 @@
 use super::*;
 
-/// The week a request is about: its Monday, and the Monday 06:00 local timestamp the legacy
-/// API expects (`week_millis`). Both come from the configured `TIMEZONE`.
+/// Monday and its 06:00 timestamp in the configured time zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Week {
     pub start: NaiveDate,
@@ -16,14 +15,12 @@ impl Week {
         })
     }
 
-    /// Academic year the week belongs to (the year of its September 1st).
     pub fn academic_year(self) -> i32 {
         academic_year_start(self.start).year()
     }
 }
 
-/// Monday of week 1 of the academic year containing `date`; week 1 contains September 1st.
-/// Total for every `NaiveDate`, including the extremes chrono can represent.
+/// Academic week 1 contains September 1.
 pub fn academic_year_start(date: NaiveDate) -> NaiveDate {
     let start = week_start(date);
     let first_week = |year| NaiveDate::from_ymd_opt(year, 9, 1).map(week_start);
@@ -33,8 +30,7 @@ pub fn academic_year_start(date: NaiveDate) -> NaiveDate {
         .unwrap_or(start)
 }
 
-/// User-selected dates (commands and week buttons) stay within ten years of today:
-/// nothing useful lies further away, and extreme years are not worth a Workspace request.
+/// Maximum distance from today for commands and navigation.
 pub const MAX_DAYS_FROM_TODAY: i64 = 3650;
 
 pub fn within_reach(date: NaiveDate, today: NaiveDate) -> bool {
@@ -86,13 +82,12 @@ pub fn parse_date(raw: &str, today: NaiveDate) -> Result<NaiveDate> {
         Some(date) => date,
         None => NaiveDate::parse_from_str(&format!("{raw}.{}", today.year()), "%d.%m.%Y")?,
     };
-    // `%Y` also accepts "26" or "-262144"; such dates are typos and must not reach rendering.
+    // Chrono accepts signed and two-digit years.
     ensure!(within_reach(date, today), "date is too far from today");
     Ok(date)
 }
 
-/// A day by name: "сегодня", "завтра", "послезавтра", or a weekday ("чт", "пятница", "пон.")
-/// as its next occurrence from `today` on, today included.
+/// Resolve relative dates and weekday names, including today.
 pub fn parse_day(raw: &str, today: NaiveDate) -> Option<NaiveDate> {
     const WEEKDAYS: [(&str, &str); 7] = [
         ("пн", "понедельник"),

@@ -140,7 +140,6 @@ async fn inline_query_shares_another_groups_timetable_without_personal_data() {
     assert!(text.starts_with("Группа 270 | 1 подгруппа\n\n01.09.2026"));
     assert!(text.contains("Group 270"));
     assert!(!text.contains("Оценка") && !text.contains("Personal"));
-    // Inline mode never stores views or sends messages.
     assert!(app.storage.view(42, 100).await.unwrap().is_none());
     assert!(
         !server.received_requests().await.unwrap().iter().any(|r| r
@@ -202,7 +201,6 @@ async fn inline_results_pick_a_day_with_the_asked_one_last() {
         .collect();
     assert!(texts[0].contains("Thursday") && !texts[0].contains("Tuesday"));
     assert!(texts[1].contains("Tuesday"));
-    // An empty day that was asked for still comes last.
     handle_inline(app.clone(), inline(42, "271 02.09.2026"))
         .await
         .unwrap();
@@ -223,7 +221,6 @@ async fn inline_query_without_a_session_offers_the_private_chat() {
     let answer = inline_answer(&server).await;
     assert_eq!(answer["results"], json!([]));
     assert_eq!(answer["button"]["start_parameter"], "login");
-    // Queries that are not "group subgroup date" get nothing, and no site request.
     app.sign_in(42, "user", "password").await.unwrap();
     let group_requests = || async {
         college
@@ -648,7 +645,6 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
     let mut app = app(&college, &server).await;
     app.config.owner_id = 42;
     let app = Arc::new(app);
-    // Another bot's command, chatter and the owner's statistics: silence in a group.
     for text in ["/unknown", "hello", "/stats", "/my_id"] {
         handle_message(app.clone(), message(-100, text))
             .await
@@ -668,7 +664,6 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         })
         .collect();
     assert_eq!(texts, ["Нет доступа."]);
-    // In a private chat the owner still gets the statistics.
     handle_message(app.clone(), message(42, "/stats"))
         .await
         .unwrap();

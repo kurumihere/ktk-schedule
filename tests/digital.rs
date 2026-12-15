@@ -1,4 +1,3 @@
-//! ktk.education-system.ru: TanStack Start server functions speaking seroval.
 mod support;
 use chrono::NaiveDate;
 use ktk_schedule::{
@@ -24,18 +23,15 @@ async fn sign_in_escapes_credentials_like_the_website_and_needs_no_discovery() {
     assert_eq!(client.group, 269);
     assert!(client.teacher.is_empty());
     assert_eq!(client.session_id, "sess-1");
-    // The session is all that will be kept; it carries the site's cookie, never the password.
     let record = client.session_record().await;
     assert_eq!(record.cookie, "education_system_auth_session=S1");
     assert!(!serde_json::to_string(&record).unwrap().contains(password));
-    // Known server function ids work: no page or script crawl at sign-in.
     assert!(digital.requests_to("/").await.is_empty());
 
     let error = Workspace::login(&digital.site(), "1000204", "wrong")
         .await
         .err()
         .unwrap();
-    // Wrong credentials are told apart from an unreachable site.
     let rejected = error
         .downcast_ref::<ktk_schedule::workspace::CredentialsRejected>()
         .unwrap();
@@ -48,8 +44,7 @@ async fn weeks_follow_the_configured_timezone_and_text_is_unescaped() {
     let client = Workspace::login(&digital.site(), "1000204", "secret")
         .await
         .unwrap();
-    // Monday 06:00 at UTC+14 is still Sunday in Yekaterinburg: the old hardcoded zone
-    // asked the site for the previous week.
+    // Monday at 06:00 UTC+14 is still Sunday in Yekaterinburg.
     for tz in [
         chrono_tz::Pacific::Kiritimati,
         chrono_tz::Asia::Yekaterinburg,
@@ -82,7 +77,6 @@ async fn expired_sessions_are_reported_as_unauthorized() {
         .schedule(269, week(chrono_tz::Asia::Yekaterinburg), "personal")
         .await
         .unwrap_err();
-    // An in-band `authRequired` must trigger a fresh sign-in, not a stale fallback.
     assert!(unauthorized(&error), "{error:#}");
 }
 
@@ -98,7 +92,6 @@ async fn restored_sessions_send_the_saved_cookie_and_follow_rotation() {
     };
     let client = Workspace::from_session(&site, &record).unwrap();
     let tz = chrono_tz::Asia::Yekaterinburg;
-    // The site may refresh a sliding session; the bot must use the new cookie afterwards.
     let rotation = Mock::given(path(DEFAULT_DIGITAL_STUDENT))
         .respond_with(
             ResponseTemplate::new(200)
@@ -182,10 +175,8 @@ async fn moved_server_functions_are_rediscovered_once_for_every_session() {
         let days = client.schedule(269, week(tz), "personal").await.unwrap();
         assert_eq!(days[0].subjects[0].discipline, "Moved");
     }
-    // One crawl serves every session of the bot.
     assert_eq!(digital.requests_to("/").await.len(), 1);
     assert_eq!(digital.requests_to("/static/assets/app.js").await.len(), 1);
-    // Afterwards the new address is used directly.
     first.schedule(269, week(tz), "personal").await.unwrap();
     assert_eq!(digital.requests_to(DEFAULT_DIGITAL_STUDENT).await.len(), 2);
 }
@@ -245,10 +236,8 @@ mod app {
         let app = digital_app(&digital, &telegram, path.to_str().unwrap()).await;
         let password = "Sup3r-Secret-Passw0rd";
         let account = app.sign_in(42, "1000204", password).await.unwrap();
-        // The personal timetable lists only right-subgroup split lessons.
         assert_eq!(account.personal_subgroup, "right");
         assert_eq!(account.subgroup, "right");
-        // Detection fetched this week already; the first /schedule reuses it.
         let fetched = digital.requests_to(DEFAULT_DIGITAL_STUDENT).await.len();
         app.load(&account, &today_view(&app, &account), false)
             .await
@@ -287,7 +276,6 @@ mod app {
             1
         );
         assert!(app.storage.session(42).await.unwrap().is_none());
-        // From now on the bot knows without asking the site.
         let before = digital.server.received_requests().await.unwrap().len();
         assert!(login_required(
             &app.load(&account, &view, true).await.err().unwrap()
@@ -303,7 +291,6 @@ mod app {
             sent_texts(&telegram).await.last().unwrap(),
             ktk_schedule::tr!(LOGIN_AGAIN)
         );
-        // Signing in again restores everything.
         let account = app.sign_in(42, "1000204", "secret").await.unwrap();
         app.load(&account, &view, true).await.unwrap();
     }
@@ -324,7 +311,6 @@ mod app {
         view.group = Some(270);
         let error = app.load(&account, &view, false).await.err().unwrap();
         assert!(!login_required(&error), "{error:#}");
-        // The personal timetable still loads, so the session stays.
         assert!(app.storage.session(42).await.unwrap().is_some());
         app.load(&account, &view, false).await.unwrap();
     }
@@ -359,7 +345,6 @@ mod app {
         let telegram = telegram_server().await;
         let app = digital_app(&digital, &telegram, ":memory:").await;
         app.sign_in(42, "1000204", "secret").await.unwrap();
-        // A typo must not cost the user their working session.
         assert!(app.sign_in(42, "1000204", "wrong").await.is_err());
         assert!(digital.revoked.lock().unwrap().is_empty());
         assert!(app.storage.session(42).await.unwrap().is_some());
@@ -383,7 +368,6 @@ mod app {
         evening.storage.close().await;
         drop(evening);
         digital.dead.lock().unwrap().insert("S1".into());
-        // The next morning (a fresh process: nothing cached in memory).
         let app = digital_app(&digital, &telegram, path.to_str().unwrap()).await;
         let today = app.now().date_naive();
         assert_eq!(
@@ -409,7 +393,6 @@ mod app {
     }
 }
 
-/// Distance and independent lessons with and without tasks or webinars.
 fn distance_week() -> serde_json::Value {
     let lesson = |date: &str, pair: i64, journal: i64, pair_type: i64, homework: bool| {
         serde_json::json!({"pairNumber": pair, "lesson": {
@@ -463,7 +446,7 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
     Mock::given(path(DEFAULT_DIGITAL_STUDENT_HOMEWORK))
         .respond_with(|request: &Request| {
             let data = server_fn_data(request);
-            // Ids go as numbers: the platform validates types.
+            // The API expects numeric IDs.
             assert_eq!(data["journalId"], 11);
             assert_eq!(data["weekStart"], "2026-08-31");
             ResponseTemplate::new(200).set_body_json(seroval(&serde_json::json!({"result": {
@@ -477,7 +460,7 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
         .await;
     Mock::given(path(DEFAULT_DIGITAL_STUDENT_WEBINAR))
         .respond_with(|request: &Request| {
-            // Real answers have no `status` (HAR of 2026-11-03); withheld content never counts.
+            // Personal responses may omit status.
             let body = match server_fn_data(request)["journalId"].as_i64() {
                 Some(13) => serde_json::json!({"result": {"webinar": "https://meet.example/13"}}),
                 Some(14) => serde_json::json!({"result": {"status": "restricted", "webinar": "https://meet.example/14"}}),
@@ -514,12 +497,10 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
             .map(|s| s.discipline.clone())
             .collect()
     };
-    // Monday includes both the lesson with a task and the lesson without one.
     assert_eq!(names(0), ["L11", "L12"]);
     let task = &days[0].subjects[0].extra_data.homework;
     assert_eq!(task.task.as_deref(), Some("Прочитать §3"));
     assert_eq!(task.files, [501]);
-    // Tuesday has a webinar. Wednesday's distance lesson has neither a task nor a webinar.
     assert_eq!(names(1), ["L13"]);
     assert_eq!(
         days[1].subjects[0].extra_data.homework.webinar.as_deref(),
@@ -530,13 +511,11 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
     assert_eq!(names(3), ["L15"]);
     assert!(!non_school_day(&days[3], &view, false));
     assert!(!days[3].subjects[0].extended_data.remote);
-    // Teachers see their distance lessons as well.
     assert_eq!(visible_subjects(&days[2], &view, true).len(), 1);
 
     assert_eq!(client.document(501).await.unwrap().caption, "Лекция.pdf");
     let (file, name) = client.download(501).await.unwrap();
     assert_eq!(name, "Лекция.pdf");
     assert_eq!(std::fs::read(&file).unwrap(), b"%PDF");
-    // A file no listed task named is never fetched.
     assert!(client.download(999).await.is_err());
 }

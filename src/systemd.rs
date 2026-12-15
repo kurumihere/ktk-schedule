@@ -1,9 +1,7 @@
-//! systemd service protocol (`sd_notify`) over `$NOTIFY_SOCKET`: readiness, watchdog pings
-//! and stopping. Without systemd (local runs, tests) every call is a silent no-op.
+//! Service notifications are disabled when NOTIFY_SOCKET is unset.
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-/// Send one notification, such as `READY=1`. Failures are logged, never fatal.
 pub fn notify(state: &str) {
     let Some(socket) = std::env::var_os("NOTIFY_SOCKET") else {
         return;
@@ -18,7 +16,7 @@ fn send(socket: &std::ffi::OsStr, state: &str) -> std::io::Result<()> {
     use std::os::{linux::net::SocketAddrExt, unix::net::UnixDatagram};
     let datagram = UnixDatagram::unbound()?;
     match socket.as_encoded_bytes().strip_prefix(b"@") {
-        // Abstract namespace socket, as systemd usually hands out.
+        // Linux abstract socket.
         Some(name) => {
             let address = std::os::unix::net::SocketAddr::from_abstract_name(name)?;
             datagram.send_to_addr(state.as_bytes(), &address)?;
@@ -35,7 +33,7 @@ fn send(_: &std::ffi::OsStr, _: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Ping interval for `WatchdogSec=`: a third of the deadline systemd granted this process.
+/// Use one third of the watchdog timeout.
 fn watchdog_interval() -> Option<Duration> {
     let usec: u64 = std::env::var("WATCHDOG_USEC").ok()?.parse().ok()?;
     if let Ok(pid) = std::env::var("WATCHDOG_PID")
@@ -46,8 +44,7 @@ fn watchdog_interval() -> Option<Duration> {
     Some(Duration::from_micros(usec / 3).max(Duration::from_secs(1)))
 }
 
-/// Keep telling systemd the runtime is alive until `stop`. A hung runtime stops pinging,
-/// and systemd restarts the service.
+/// Send watchdog notifications until shutdown.
 pub async fn watchdog(stop: CancellationToken) {
     let Some(interval) = watchdog_interval() else {
         return;

@@ -23,7 +23,6 @@ use tokio::{
 const JSON_LIMIT: usize = 4 * 1024 * 1024;
 pub const FILE_LIMIT: usize = 50 * 1024 * 1024;
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
-/// Discovery caps: pages may reference many scripts, the bot fetches a bounded number.
 const MAX_SCRIPTS: usize = 64;
 const MAX_CANDIDATES: usize = 128;
 
@@ -49,7 +48,7 @@ fn rediscover(error: &anyhow::Error) -> bool {
         .is_some_and(|e| matches!(e.0, None | Some(StatusCode::NOT_FOUND | StatusCode::GONE)))
 }
 
-/// The site refused the login and password, as opposed to being unreachable.
+/// The site rejected the credentials.
 #[derive(Debug)]
 pub struct CredentialsRejected(pub String);
 impl std::fmt::Display for CredentialsRejected {
@@ -59,8 +58,8 @@ impl std::fmt::Display for CredentialsRejected {
 }
 impl std::error::Error for CredentialsRejected {}
 
-/// Server functions report failures in-band (HTTP 200 with `{ error: { appError: { code } } }`).
-/// An expired or revoked session must look like a 401, or the bot keeps serving stale data.
+/// Server functions can return an authentication error with HTTP 200.
+/// Treat it as unauthorized to prevent a stale cache fallback.
 fn server_error(value: &Value) -> Option<anyhow::Error> {
     let error = value.get("error").filter(|e| !e.is_null())?;
     let details = error.get("appError").unwrap_or(error);
@@ -78,8 +77,7 @@ fn server_error(value: &Value) -> Option<anyhow::Error> {
     Some(ApiError(auth.then_some(StatusCode::UNAUTHORIZED)).into())
 }
 
-/// What every session of one bot shares: the site, the request budget and what discovery
-/// learned about the site's current deployment.
+/// Shared request limits and endpoint discovery state.
 #[derive(Clone)]
 pub struct Site {
     pub base: Url,
@@ -168,7 +166,7 @@ impl ServerFn {
             Self::Teacher => candidates.digital_teacher_schedule.as_ref(),
             Self::Group => candidates.digital_group_schedule.as_ref(),
             Self::Logout => candidates.digital_logout.as_ref(),
-            // Not told apart by discovery yet: the known ids are used.
+            // Discovery cannot distinguish these endpoints.
             Self::StudentHomework
             | Self::StudentWebinar
             | Self::GroupHomework
@@ -196,8 +194,6 @@ pub const DEFAULT_DIGITAL_GROUP: &str =
     "/_serverFn/d418f54f8d5ba132bd168b1792cc8f0efbff634c7861f6aa66890cb9f7103c05";
 pub const DEFAULT_DIGITAL_LOGOUT: &str =
     "/_serverFn/2e1ca1208f926608597adee62b6f7a786ebfd7e01b208963ecb9bee6e800f9f5";
-/// `ownStudentLessonHomework`, `ownStudentLessonWebinar`, `groupLessonHomework` and
-/// `groupLessonWebinar` of the timetable page (bundle of 2026-11-03).
 pub const DEFAULT_DIGITAL_STUDENT_HOMEWORK: &str =
     "/_serverFn/6856a131ea327da0ae2769d0e8b9950bce030194dda15acd331dd5ad2c273f38";
 pub const DEFAULT_DIGITAL_STUDENT_WEBINAR: &str =
@@ -206,10 +202,9 @@ const DEFAULT_DIGITAL_GROUP_HOMEWORK: &str =
     "/_serverFn/c45239ec7e4dc5b1d502259920ddafa06eec8ce3391ba127bd60b4e86e07c60b";
 const DEFAULT_DIGITAL_GROUP_WEBINAR: &str =
     "/_serverFn/b45e772e2c78dafc8e71009e176b018dc30498e626381ce78c54098424cb9335";
-/// At most this many task/webinar requests per digital week.
 const MAX_LESSON_EXTRAS: usize = 40;
 
-/// Browser-like client confined to the site: same-origin redirects only, never with userinfo.
+/// Allow only same-origin redirects without credentials.
 fn http_client(base: &Url, jar: Arc<Jar>) -> Result<HttpClient> {
     let origin = base.origin();
     let mut headers = HeaderMap::new();
@@ -240,18 +235,16 @@ fn http_client(base: &Url, jar: Arc<Jar>) -> Result<HttpClient> {
         .build()?)
 }
 
-/// A digital task file: downloads go to the lesson's file route of the same timetable.
 #[derive(Clone, Debug)]
 struct DigitalFile {
     caption: String,
     extension: String,
     journal: i64,
     week_start: String,
-    /// `None` for the own timetable (`students/self`).
+    /// Personal timetable when absent.
     group: Option<String>,
 }
 
-/// Digital file names are remembered per session up to this many.
 const MAX_DIGITAL_FILES: usize = 4096;
 
 pub struct Workspace {
@@ -262,9 +255,9 @@ pub struct Workspace {
     discovery: Arc<Mutex<Discovery>>,
     discovery_seen: AtomicU64,
     endpoints: RwLock<Endpoints>,
-    /// Halls, presets and pair types accumulated from every digital week this session read.
+    /// References accumulated across weeks.
     digital_refs: RwLock<Arc<ReferenceData>>,
-    /// Task files seen in digital weeks: their names and where to download them.
+    /// Session-specific download routes.
     digital_files: std::sync::Mutex<HashMap<i64, DigitalFile>>,
     pub subgroup: String,
     pub group: i64,
@@ -348,7 +341,6 @@ impl Workspace {
         Ok(String::from_utf8(self.request(url, JSON_LIMIT).await?)?)
     }
 
-    /// One server function request, framed like the website's own client does it.
     async fn call_once(
         &self,
         function: ServerFn,
@@ -392,7 +384,7 @@ impl Workspace {
         decode_seroval(&raw)
     }
 
-    /// Call a server function; after a redeploy its id changes, so look it up once again.
+    /// Refresh stale function IDs once after a site update.
     async fn call(&self, function: ServerFn, fields: &[(&str, &str)]) -> Result<Value> {
         let fields: Vec<_> = fields.iter().map(|(k, v)| (*k, Field::Text(v))).collect();
         self.call_fields(function, &fields).await

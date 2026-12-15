@@ -24,7 +24,6 @@ pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
     list
 }
 
-/// Inline mode: the group of a result and the message header, e.g. "Группа 369, 1 подгруппа".
 pub fn inline_title(group: i64, view: &View) -> String {
     let subgroup = if view.show_all {
         tr!(SUB_BOTH)
@@ -34,7 +33,6 @@ pub fn inline_title(group: i64, view: &View) -> String {
     tr!(INLINE_TITLE, group = group, subgroup = subgroup)
 }
 
-/// Inline mode: a result's day, e.g. "Чт 05.11" or "Сегодня | Вт 03.11".
 pub fn inline_day(date: NaiveDate, today: bool) -> String {
     format!(
         "{}{} {}",
@@ -48,7 +46,6 @@ pub fn inline_day(date: NaiveDate, today: bool) -> String {
     )
 }
 
-/// Inline mode: the header of the message sent to a chat.
 pub fn shared_header(group: i64, view: &View) -> String {
     format!("{}\n\n", inline_title(group, view))
 }
@@ -111,7 +108,6 @@ pub fn group_header(group: i64) -> String {
     format!("{}\n\n", tr!(GROUP_HEADER, group = group))
 }
 
-/// Academic week number with the Monday and Saturday it spans.
 fn academic_week(date: NaiveDate) -> (i64, NaiveDate, NaiveDate) {
     let start = week_start(date);
     let number = (start - academic_year_start(start)).num_days() / 7 + 1;
@@ -366,8 +362,7 @@ pub fn schedule(
     out.trim_end().into()
 }
 
-/// A day for a shared chat (inline mode): no marks and no tasks (text, deadline, files),
-/// only the timetable itself with webinar links; times and countdowns are as of sending.
+/// Shared schedules exclude marks, assignments and submissions.
 pub fn shared_schedule(
     day: &ScheduleDay,
     view: &View,
@@ -427,7 +422,7 @@ fn write_time(out: &mut String, time: Option<&(i64, i64)>, today: bool, now: Dat
     }
 }
 
-/// Telegram counts message limits in UTF-16 units; never split a Unicode scalar.
+/// Telegram measures text length in UTF-16 code units.
 pub fn fit_text(text: &str, limit: usize) -> String {
     if text.encode_utf16().count() <= limit {
         return text.into();

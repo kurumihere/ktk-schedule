@@ -1,22 +1,16 @@
-# Production bot instance: ktk-schedule@prod.
-# Settings: /etc/ktk-schedule/%i/bot.env. Secrets: encrypted systemd credentials next to it.
-# Binary: /opt/ktk-schedule/%i/ktk-schedule. Data: /var/lib/ktk-schedule/%i.
 [Unit]
 Description=KTK schedule bot (%i)
 Documentation=https://github.com/kurumihere/ktk-schedule
 Wants=network-online.target
 After=network-online.target
-# Never give up: a network outage at startup must not leave the bot down for good.
 StartLimitIntervalSec=0
 
 [Service]
-# The bot reports READY=1 once Telegram answered and the database is migrated, and pings
-# the watchdog; a hung process is restarted.
 Type=notify
 NotifyAccess=main
 WatchdogSec=120
 TimeoutStartSec=90
-# 25 s for requests in flight, then 3 s for background tasks.
+# Allow time for request draining and background shutdown.
 TimeoutStopSec=35
 Restart=on-failure
 RestartSec=10
@@ -34,7 +28,6 @@ StateDirectoryMode=0700
 WorkingDirectory=%S/ktk-schedule/%i
 UMask=0077
 
-# The bot needs about 25 MiB; keep the host safe from a runaway.
 MemoryHigh=192M
 MemoryMax=256M
 TasksMax=64

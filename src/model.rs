@@ -59,10 +59,8 @@ nullable_record! {
 pub struct ExtendedData {
     #[serde(deserialize_with = "null_default")]
     pub pair_type: i64,
-    /// Digital platform: the lesson is in a virtual auditorium (distance learning).
     #[serde(default)]
     pub remote: bool,
-    /// Digital platform: the teacher set a task; its text and files come separately.
     #[serde(default)]
     pub has_homework: bool,
 }
@@ -301,7 +299,6 @@ impl ReferenceData {
             && self.absence.is_empty()
     }
 
-    /// Add or replace entries from `other`; returns whether anything changed.
     pub fn merge(&mut self, other: ReferenceData) -> bool {
         fn absorb<V: PartialEq>(into: &mut HashMap<i64, V>, from: HashMap<i64, V>) -> bool {
             let mut changed = false;
@@ -321,8 +318,7 @@ impl ReferenceData {
     }
 }
 
-/// A signed-in site session, persisted (sealed) so it survives restarts. The site extends
-/// it by 30 days on every use; there is no expiry to track on our side.
+/// Session expiry is managed by the site.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct SessionRecord {
     /// Cookie header for the site: `name=value` pairs joined by `; `.
@@ -336,7 +332,7 @@ pub struct SessionRecord {
     pub group_endpoint: String,
 }
 
-/// The cookies authenticate the account: keep them out of logs.
+/// Omit authentication cookies from debug output.
 impl std::fmt::Debug for SessionRecord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SessionRecord")
@@ -347,8 +343,7 @@ impl std::fmt::Debug for SessionRecord {
     }
 }
 
-/// A student's personal timetable lists only their own subgroup's split lessons, so one
-/// subgroup alone is conclusive; none or both prove nothing.
+/// Subgroup inference requires exactly one distinct subgroup.
 pub fn infer_subgroup(days: &[ScheduleDay]) -> Option<&'static str> {
     let mut found = None;
     for subject in days.iter().flat_map(|d| &d.subjects) {

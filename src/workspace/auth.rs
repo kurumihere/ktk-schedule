@@ -1,6 +1,6 @@
 use super::*;
 
-/// Stable per account and device, so the site recognizes the bot as one device.
+/// Keep the device identifier stable across logins.
 fn device_fingerprint(login: &str, device: &str) -> String {
     use sha2::{Digest, Sha256};
     let hash = Sha256::new()
@@ -45,7 +45,6 @@ impl Workspace {
             .into();
         if user["isStudent"].as_bool().unwrap_or(true) {
             self.group = positive_id(&user["group"]).unwrap_or(0);
-            // The account does not name a subgroup; App infers it from the timetable.
             self.subgroup = find_subgroup(user).unwrap_or_default().into();
         } else {
             self.teacher = user["hash"]
@@ -59,7 +58,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Rebuild a signed-in session from its sealed record; nothing is sent to the site.
+    /// Restore the cookie jar without contacting the site.
     pub fn from_session(site: &Site, record: &SessionRecord) -> Result<Self> {
         let jar = Arc::new(Jar::default());
         for pair in record
@@ -102,7 +101,6 @@ impl Workspace {
         }
     }
 
-    /// Every cookie the site set for this session, as a `Cookie` header value.
     pub fn cookie_header(&self) -> String {
         self.jar
             .cookies(&self.base)
@@ -110,7 +108,6 @@ impl Workspace {
             .unwrap_or_default()
     }
 
-    /// End the session on the site, so it does not linger in the account's session list.
     pub async fn revoke_session(&self) -> Result<()> {
         if self.session_id.is_empty() {
             return Ok(());

@@ -4,8 +4,7 @@ use chrono_tz::Tz;
 use reqwest::Url;
 use std::path::PathBuf;
 
-/// Secrets may come from systemd credentials (`LoadCredentialEncrypted=`, file name in
-/// lower case) instead of the environment; a credential wins over a variable.
+/// Systemd credential files take precedence over environment variables.
 const SECRETS: [&str; 2] = ["BOT_TOKEN", "CREDENTIALS_SECRET"];
 
 pub struct Config {
@@ -91,7 +90,6 @@ impl Config {
     }
 }
 
-/// Credentials and tokens never travel over plain HTTP or inside the URL itself.
 fn https_url(key: &str, raw: &str) -> Result<Url> {
     let url = Url::parse(raw.trim()).with_context(|| format!("invalid {key}"))?;
     ensure!(

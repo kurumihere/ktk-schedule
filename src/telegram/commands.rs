@@ -13,14 +13,13 @@ fn chat_scope(id: i64) -> BotCommandScope {
     }
 }
 
-// A chat-specific menu takes precedence over the global language menus.
 async fn set_menu(
     app: &App,
     scope: BotCommandScope,
     owner: bool,
     selected: Option<Language>,
 ) -> Result<()> {
-    // Update the previous Russian override as well as the fallback and English menus.
+    // Replace existing language overrides as well as the default menu.
     for code in [None, Some(Language::Ru), Some(Language::En)] {
         let language = code.unwrap_or_default();
         let commands = selected.unwrap_or(language).sync_scope(|| menu(owner));
@@ -87,7 +86,7 @@ pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
 
 async fn handle_localized(app: Arc<App>, message: Message) -> Result<()> {
     let id = message.chat.id.0;
-    // A broadcast paces itself through Telegram's limits; only requests get the usual deadline.
+    // Broadcasts may exceed the normal request timeout.
     let broadcast = message
         .text()
         .is_some_and(|text| command(text).0.split('@').next() == Some("/announce"));
@@ -181,7 +180,6 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             match app.sign_in(id, args[0], args[1]).await {
                 Ok(a) => {
                     app.send(id, &render::signed_in(&a)).await?;
-                    // The timetable right away: no extra command needed.
                     app.show_schedule_or_reply(id, &a, &View::own(&a, app.now().date_naive()))
                         .await?;
                 }
@@ -272,7 +270,6 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 app.pending_groups.invalidate(&id).await;
                 return Ok(());
             }
-            // In groups the bot only answers its own commands; anything else is chatter.
             if !private(message) {
                 return Ok(());
             }

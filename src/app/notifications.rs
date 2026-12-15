@@ -1,7 +1,6 @@
 use super::*;
 
 impl App {
-    /// Morning message for one subscriber; `background` fans this out.
     pub async fn notify_one(&self, id: i64, today: NaiveDate) -> Result<()> {
         let _guard = self.lock_user(id).await;
         let language = self.storage.notification_language(id).await?;
@@ -18,8 +17,7 @@ impl App {
         let view = View::own(&account, today);
         let loaded = match self.load(&account, &view, false).await {
             Ok(loaded) => loaded,
-            // The session ended overnight: say so once. Without a session the account
-            // leaves the notification list, so this message is never repeated.
+            // Subsequent runs exclude accounts without a session.
             Err(error) if login_required(&error) => {
                 self.send(id, tr!(LOGIN_AGAIN)).await?;
                 return self.storage.mark_notified(id, &today.to_string()).await;
@@ -41,8 +39,7 @@ impl App {
         self.storage.mark_notified(id, &today.to_string()).await
     }
 
-    /// Morning notifications and cleanup. Stops between ticks on `stop`; a fan-out already
-    /// running continues until the hard cancel.
+    /// Allow an active notification batch to finish during shutdown.
     pub(super) async fn background(self: Arc<Self>, stop: CancellationToken) {
         let mut ticker = tokio::time::interval(Duration::from_secs(30));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

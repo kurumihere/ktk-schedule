@@ -41,7 +41,6 @@ impl Workspace {
             .await
     }
 
-    /// Stream a file of the site's origin into a temporary file, within `FILE_LIMIT`.
     async fn fetch_file(&self, url: Url, caption: String) -> Result<(tempfile::TempPath, String)> {
         ensure!(
             url.origin() == self.base.origin()
@@ -82,7 +81,6 @@ impl Workspace {
         Ok((path, caption))
     }
 }
-/// "Отчёт" + "pdf" -> "Отчёт.pdf"; a caption that already ends with the extension stays.
 fn file_name(caption: &str, extension: &str, id: i64) -> String {
     let caption = if caption.is_empty() {
         format!("file_{id}")

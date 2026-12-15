@@ -141,8 +141,7 @@ impl College {
     }
 }
 
-/// Plain JSON as the seroval node tree a TanStack Start server function answers with,
-/// strings escaped exactly like the website escapes them.
+/// Encode JSON as a Seroval tree.
 pub fn seroval(value: &Value) -> Value {
     fn node(value: &Value, next: &mut i64) -> Value {
         match value {
@@ -191,7 +190,7 @@ fn session_cookie(request: &Request) -> Option<String> {
         .map(Into::into)
 }
 
-/// A digital platform week: Monday and Tuesday of `week_start`, one lesson each.
+/// Two consecutive days with one lesson each.
 pub fn digital_week(week_start: &str, discipline: &str, subgroup: &str, group: &str) -> Value {
     let monday = chrono::NaiveDate::parse_from_str(week_start, "%Y-%m-%d").unwrap();
     let days: Vec<_> = (0..2)
@@ -228,20 +227,18 @@ fn auth_required() -> Value {
     json!({"error": {"appError": {"type": "appError", "code": "authRequired", "message": "Требуется вход"}}})
 }
 
-/// ktk.education-system.ru: TanStack Start server functions answering in seroval.
 pub struct Digital {
     pub server: MockServer,
-    /// Session cookies the site no longer accepts (expired or revoked).
+    /// Expired or revoked session cookies.
     pub dead: Arc<Mutex<HashSet<String>>>,
     pub sign_ins: Arc<AtomicUsize>,
-    /// Passwords exactly as the site decoded them.
     pub passwords: Arc<Mutex<Vec<String>>>,
     pub revoked: Arc<Mutex<Vec<String>>>,
     pub discipline: Arc<Mutex<String>>,
 }
 
 impl Digital {
-    /// `subgroup` is what the personal timetable lists for split lessons.
+    /// Subgroup used for split lessons.
     pub async fn start(teacher: bool, subgroup: &str) -> Self {
         let server = MockServer::start().await;
         let this = Self {
@@ -402,7 +399,6 @@ pub async fn app(college: &College, telegram: &MockServer) -> App {
     app_at(&college.server, telegram, ":memory:").await
 }
 
-/// An App talking to the digital platform mock; `database` may be a file to test restarts.
 pub async fn digital_app(digital: &Digital, telegram: &MockServer, database: &str) -> App {
     let mut app = app_at(&digital.server, telegram, database).await;
     app.site = digital.site();
@@ -417,7 +413,7 @@ async fn app_at(college: &MockServer, telegram: &MockServer, database: &str) -> 
         _ => None,
     })
     .unwrap();
-    // Only test fixtures bypass the production HTTPS requirement for loopback mocks.
+    // Loopback fixtures use HTTP.
     config.base_url = college.uri().parse().unwrap();
     let bot = Bot::new("123456:TEST")
         .set_api_url(telegram.uri().parse().unwrap())

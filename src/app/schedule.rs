@@ -33,7 +33,7 @@ impl App {
                 .await
                 .map_err(anyhow::Error::from)
                 .and_then(|r| r);
-                // A refused session is the user's matter, not a sign of an unhealthy site.
+                // Authentication failures do not count toward the site failure threshold.
                 permit
                     .finish(result.is_ok() || result.as_ref().is_err_and(workspace::unauthorized));
                 let days = result?;
@@ -50,7 +50,7 @@ impl App {
             .await;
         let failure = match result {
             Ok(days) => {
-                // Empty timetables can be published moments later; don't freeze them for five minutes.
+                // Empty weeks may still be awaiting publication.
                 if days.iter().all(|d| d.subjects.is_empty()) {
                     self.schedules.invalidate(&key).await;
                 }
@@ -221,8 +221,7 @@ impl App {
             .await
     }
 
-    /// Reference data survives restarts and outages, but only real and changed data is
-    /// worth a write: an empty result must never replace a good cache.
+    /// Preserve cached references when the response is empty.
     async fn persist_references(&self, id: i64, session: &Session, refs: &Arc<ReferenceData>) {
         if refs.is_empty()
             || session
@@ -296,7 +295,7 @@ impl App {
                         session.references(),
                         session.assets(&subjects, teacher, refresh)
                     );
-                    // Attachments are extras: the timetable itself must still be shown.
+                    // Attachment failures do not block the timetable.
                     let assets = assets.unwrap_or_else(|error| {
                         tracing::warn!(user_id = account.id, error = %error, "attachments unavailable");
                         Assets::default()
@@ -310,7 +309,7 @@ impl App {
                     )
                 };
                 if !teacher {
-                    // Exactly the files the download button delivers: unique IDs.
+                    // Count distinct downloadable files.
                     file_count =
                         subjects
                             .iter()
@@ -339,8 +338,7 @@ impl App {
         Ok((text, file_count))
     }
 
-    /// The timetable of `view.group` for a shared chat (inline mode). Callers pass a group
-    /// view, so the data comes from the `group:` scope; the text carries no marks and no own files.
+    /// Inline results use group data and exclude private details.
     pub async fn render_shared(
         &self,
         account: &Account,

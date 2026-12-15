@@ -48,7 +48,7 @@ fn dates_and_academic_weeks_match_the_existing_interface() {
 
 #[test]
 fn dates_far_from_today_are_rejected_and_week_labels_never_panic() {
-    // `%Y` happily parses signed and two-digit years; both used to reach rendering.
+    // Chrono accepts signed and two-digit years.
     for input in ["01.01.-262144", "01.09.26", "2040-01-01", "31.12.262143"] {
         assert!(parse_date(input, date()).is_err(), "{input}");
     }
@@ -233,11 +233,9 @@ fn digital_environment_schedule_and_seroval_decoding_are_supported() {
     assert_eq!(refs.presets.get(&55).unwrap().call_set.len(), 2);
     assert_eq!(refs.presets.get(&55).unwrap().call_set[1].duration, 70);
 
-    // parse_schedule should transparently handle it as well
     let transparent = parse_schedule(&seroval_raw).unwrap();
     assert_eq!(transparent[0].subjects[0].discipline, "СГ.02 Ин. язык в ПД");
 
-    // Rendering check
     let a = account();
     let v = View::own(&a, NaiveDate::from_ymd_opt(2026, 10, 26).unwrap());
     let rendered = render::schedule(
@@ -624,7 +622,6 @@ fn teacher_output_omits_personal_grades_and_homework_submissions() {
 #[test]
 fn keyboard_keeps_labels_order_and_callback_data() {
     Language::Ru.sync_scope(|| {
-    // Wednesday has no pairs and gets no button.
     let days: Vec<ScheduleDay> = serde_json::from_value(json!([
         {"Date":"2026-09-01","Subjects":[{"Discipline":"Math","Pair":1}]},
         {"Date":"2026-09-02"}
@@ -697,7 +694,6 @@ fn inline_queries_name_a_group_subgroup_and_date() {
         inline_request("369 Обе", date()),
         request(Some(369), InlineSubgroup::Both, None)
     );
-    // No group number: the own group with the own subgroup.
     assert_eq!(
         inline_request("", date()),
         request(None, InlineSubgroup::Own, None)
@@ -706,7 +702,7 @@ fn inline_queries_name_a_group_subgroup_and_date() {
         inline_request("05.09", date()),
         request(None, InlineSubgroup::Own, sept_5)
     );
-    // Days by name: the next occurrence from Tuesday 01.09 on, today included.
+    // Weekdays are relative to Tuesday, September 1.
     let day = |d| NaiveDate::from_ymd_opt(2026, 9, d);
     for (word, expected) in [
         ("вт", day(1)),
@@ -736,7 +732,7 @@ fn inline_queries_name_a_group_subgroup_and_date() {
         inline_request("369 обе завтра", date()),
         request(Some(369), InlineSubgroup::Both, day(2))
     );
-    // "вторая" is the subgroup, not Tuesday.
+    // The ordinal selects a subgroup.
     assert_eq!(
         inline_request("369 вторая", date()),
         request(Some(369), InlineSubgroup::One("right"), None)
@@ -766,7 +762,6 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     view.group = Some(270);
     let now = TZ.with_ymd_and_hms(2026, 9, 1, 8, 30, 0).unwrap();
     let text = render::shared_schedule(&day, &view, &refs, now);
-    // As of sending: today and the running pair, like the own timetable.
     assert!(
         text.starts_with("Сегодня | 01.09.2026\n\n1 пара"),
         "{text}"
@@ -776,7 +771,6 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     for hidden in ["Оценка", "Отметка", "Задание", "1 файл"] {
         assert!(!text.contains(hidden), "{hidden} in {text}");
     }
-    // The own view still shows marks and the task.
     let own = render::schedule(&day, &view, &refs, &Assets::default(), false, false, now);
     assert!(own.contains("Оценка: 5") && own.contains("Задание: Прочитать §3"));
     assert_eq!(render::inline_title(270, &view), "Группа 270 | 1 подгруппа");
@@ -972,7 +966,6 @@ fn building_short_code_is_only_shown_when_multiple_buildings_exist_in_the_day() 
             TZ.with_ymd_and_hms(2026, 10, 27, 8, 0, 0).unwrap(),
         )
     });
-    // Only one physical building ("IT"), so "(IT)" must NOT be shown.
     assert!(text_single.contains("Кабинет: Дистанционно"));
     assert!(text_single.contains("Кабинет: 15"));
     assert!(text_single.contains("Кабинет: 18А"));
@@ -989,7 +982,6 @@ fn building_short_code_is_only_shown_when_multiple_buildings_exist_in_the_day() 
             TZ.with_ymd_and_hms(2026, 10, 26, 8, 0, 0).unwrap(),
         )
     });
-    // Multiple physical buildings ("IT" and "АиВТ-1"), so buildings MUST be shown.
     assert!(text_multi.contains("Кабинет: 18А (IT)"));
     assert!(text_multi.contains("Кабинет: 205 (АиВТ-1)"));
 }
@@ -1037,7 +1029,6 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
             render::shared_header(269, &View::own(&account, date())),
             render::inline_day(date(), true),
         ];
-        // The "/" menu descriptions follow the same style.
         let texts: Vec<String> = texts
             .into_iter()
             .chain(

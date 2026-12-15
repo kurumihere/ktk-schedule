@@ -1,17 +1,14 @@
 use super::*;
 
-/// Which subgroup an inline query asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InlineSubgroup {
-    /// The account's own setting (only without a group number).
+    /// Use the account preference when the group is omitted.
     Own,
     Both,
     One(&'static str),
 }
 
-/// An inline query: `[group] [subgroup] [date or day]`, e.g. `369 1`, `369 2 05.11`,
-/// `369 1 чт`, `369 обе завтра`.
-/// Without a group number it is the own group.
+/// Query format is `[group] [subgroup] [date or day]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InlineRequest {
     pub group: Option<i64>,
@@ -19,7 +16,6 @@ pub struct InlineRequest {
     pub date: Option<NaiveDate>,
 }
 
-/// `None` for anything else: such queries get no results.
 pub fn inline_request(query: &str, today: NaiveDate) -> Option<InlineRequest> {
     let mut words = query.split_whitespace().peekable();
     let group = match words.peek().map(|word| word.parse::<i64>()) {
@@ -60,7 +56,7 @@ pub fn inline_request(query: &str, today: NaiveDate) -> Option<InlineRequest> {
     Some(request)
 }
 
-/// Telegram drops an inline query after a few seconds; a later answer is wasted.
+/// Telegram expires unanswered inline queries.
 const INLINE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 
 enum Inline {
@@ -69,8 +65,7 @@ enum Inline {
     Nothing,
 }
 
-/// Inline mode: another group's timetable for any chat, through the asking user's own site
-/// session. Only the `group:` scope is shown, so nothing personal reaches a shared chat.
+/// Only group schedules can be shared in inline mode.
 pub async fn handle_inline(app: Arc<App>, query: InlineQuery) -> Result<()> {
     let lang = language(&app, &query.from).await;
     lang.scope(handle_localized(app, query)).await
@@ -90,7 +85,6 @@ async fn handle_localized(app: Arc<App>, query: InlineQuery) -> Result<()> {
     let answer = app
         .bot
         .answer_inline_query(query.id, Vec::<InlineQueryResult>::new())
-        // Results depend on the user's session; a short cache keeps fresh data.
         .is_personal(true)
         .cache_time(60);
     let answer = match outcome {
@@ -104,7 +98,7 @@ async fn handle_localized(app: Arc<App>, query: InlineQuery) -> Result<()> {
             answer.cache_time(0)
         }
     };
-    // An expired query is routine when the site is slow.
+    // Telegram may discard a late answer.
     if let Err(error) = answer.await {
         tracing::debug!(user_id = id, %error, "inline answer not delivered");
     }
@@ -141,8 +135,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
         }
     }
     let loaded = app.load(&account, &view, false).await?;
-    // A day picker: the week's other days with pairs on top, the asked day (today by
-    // default) last, right above the input field.
+    // Place the requested day closest to the input field.
     let tz = app.config.timezone;
     let mut dates: Vec<NaiveDate> = loaded
         .days

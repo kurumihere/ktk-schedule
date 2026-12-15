@@ -1,4 +1,4 @@
-//! Optional local replay. The private archive is never embedded in the binary or committed.
+//! Optional replay of local HAR fixtures.
 use base64::Engine;
 use ktk_schedule::{
     model::*,
@@ -143,7 +143,6 @@ async fn replay_captured_digital_environment_without_contacting_college() -> any
     let mut verified_weeks = 0;
     let mut scripts = Candidates::default();
     let mut script_text = String::new();
-    // Server functions the browser actually called, classified by their payload fields.
     let (mut sign_in, mut personal, mut group) = (None, None, None);
     for entry in entries {
         let url: reqwest::Url = entry["request"]["url"].as_str().unwrap().parse()?;
@@ -199,7 +198,7 @@ async fn replay_captured_digital_environment_without_contacting_college() -> any
             Ok(v) => v,
             Err(_) => continue,
         };
-        // Strings arrive escaped for JavaScript embedding (`<` as `\x3C`); none may survive decoding.
+        // Check for undecoded JavaScript escapes.
         assert!(
             !contains_seroval_escape(&decode_seroval(&value)?),
             "decoded server function response still contains seroval escapes"
@@ -215,8 +214,7 @@ async fn replay_captured_digital_environment_without_contacting_college() -> any
         }
     }
     assert!(verified_weeks > 0, "no digital schedule weeks found in HAR");
-    // Discovery must find exactly the functions the website itself called, whenever the
-    // bundle that defines them was captured (cached bundles are missing from a HAR).
+    // Only captured bundles can contribute to endpoint discovery.
     let mut verified_functions = Vec::new();
     for (name, discovered, observed) in [
         ("sign-in", &scripts.digital_sign_in, &sign_in),

@@ -29,8 +29,7 @@ use tokio_util::sync::CancellationToken;
 pub type Telegram = Throttle<Bot>;
 type ScheduleKey = (i64, u64, String, NaiveDate);
 
-/// The site no longer accepts the account's session. No password is stored, so only the
-/// user can sign in again; handlers answer with `tr!(LOGIN_AGAIN)`.
+/// The saved session cannot be used for this request.
 #[derive(Debug)]
 pub struct LoginRequired;
 
@@ -46,7 +45,7 @@ pub fn login_required(error: &anyhow::Error) -> bool {
     error.is::<LoginRequired>()
 }
 
-/// moka hands every waiting caller one shared error; keep the variants handlers branch on.
+/// Preserve typed errors shared by concurrent cache requests.
 fn unshare(error: Arc<anyhow::Error>) -> anyhow::Error {
     if error.is::<LoginRequired>() {
         LoginRequired.into()
@@ -62,9 +61,9 @@ pub struct Session {
     generation: u64,
     pub client: Workspace,
     docs: Cache<i64, Document>,
-    /// Cookie header last written to `sessions`, so rotated cookies get persisted.
+    /// Last persisted cookie header.
     saved_cookies: std::sync::Mutex<String>,
-    /// References last written to `reference_cache`; unchanged ones are not rewritten.
+    /// Last persisted reference data.
     saved_refs: std::sync::Mutex<Option<Arc<ReferenceData>>>,
 }
 
@@ -126,7 +125,6 @@ impl Session {
 
 pub struct App {
     pub config: Config,
-    /// The college website and its shared request budget (12 concurrent requests).
     pub site: Site,
     pub storage: Storage,
     pub bot: Telegram,
@@ -251,7 +249,7 @@ impl App {
         ))
     }
 }
-/// Grace period for requests already in progress at shutdown; systemd allows 35 s in total.
+/// Keep the drain timeout below the systemd stop timeout.
 const DRAIN: Duration = Duration::from_secs(25);
 
 pub async fn run(config: Config) -> Result<()> {
@@ -263,7 +261,6 @@ pub async fn run(config: Config) -> Result<()> {
     let me = bot.get_me().await?;
     let username = me.user.username.unwrap_or_default();
     let app = Arc::new(App::new(config, bot.clone(), username.clone()).await?);
-    // The menu is a convenience: a failure must not keep the bot from starting.
     if let Err(error) = telegram::set_commands(&app).await {
         tracing::warn!(%error, "could not set the command menu");
     }
@@ -276,12 +273,12 @@ pub async fn run(config: Config) -> Result<()> {
         .worker_queue_size(16)
         .build();
     let shutdown = dispatcher.shutdown_token();
-    // `stop` ends polling and scheduling; `app.cancel` aborts whatever outlives the drain.
+    // Stop accepting work before cancelling unfinished requests.
     let stop = CancellationToken::new();
     let background = tokio::spawn(app.clone().background(stop.clone()));
     let watchdog = tokio::spawn(crate::systemd::watchdog(stop.clone()));
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    // Connection resets on long polling are routine; teloxide retries with backoff.
+    // Teloxide retries polling failures with backoff.
     let listener = teloxide::update_listeners::polling_default(bot).await;
     let listener_errors = Arc::new(|error: teloxide::RequestError| async move {
         tracing::warn!(%error, "telegram polling failed; retrying");
@@ -330,7 +327,6 @@ pub enum CallbackOutcome {
     Unhandled,
 }
 
-/// The reply for a failed request: a lost session needs the user, anything else just failed.
 pub fn failure(error: &anyhow::Error) -> &'static str {
     if login_required(error) {
         tr!(LOGIN_AGAIN)
@@ -339,7 +335,6 @@ pub fn failure(error: &anyhow::Error) -> &'static str {
     }
 }
 
-/// The reply for a failed sign-in: wrong credentials, or the site did not answer.
 pub fn login_failure(error: &anyhow::Error) -> &'static str {
     if error.is::<workspace::CredentialsRejected>() {
         tr!(LOGIN_REJECTED)

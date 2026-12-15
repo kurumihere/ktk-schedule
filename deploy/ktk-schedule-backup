@@ -1,6 +1,4 @@
 #!/bin/sh
-# ktk-schedule-backup prod|test: consistent online copy of the bot's database.
-# Run by ktk-schedule-backup@.timer as the service user; keeps 14 daily copies.
 set -eu
 
 instance="${1:-}"

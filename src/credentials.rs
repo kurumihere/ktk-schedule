@@ -11,9 +11,8 @@ const CACHE: &str = "cache:v1:";
 const NONCE: usize = 12;
 const TAG: usize = 16;
 
-/// AES-256-GCM keyed by SHA-256(CREDENTIALS_SECRET). Every value is bound to a context
-/// (associated data naming its table, user and row), so ciphertext cannot be moved between
-/// rows or users. Passwords are never sealed: the bot does not keep them at all.
+/// The key is derived from CREDENTIALS_SECRET with SHA-256.
+/// Associated data binds each value to its table, user and row.
 pub struct Cipher(Aes256Gcm);
 
 impl Cipher {
@@ -76,8 +75,6 @@ mod tests {
 
     #[test]
     fn sealed_values_survive_crypto_dependency_updates() {
-        // Key "a" x 32, nonce [7; 12]. Its keystream also reproduces the aes-gcm 0.10.3
-        // password fixture this format replaced, so the cipher has never changed.
         let cipher = Cipher::new(&"a".repeat(32)).unwrap();
         let sealed = "cache:v1:BwcHBwcHBwcHBwcHTiQREKKt01tPfHuPPXag3nYadU1HRAWSJGvOCg";
         assert_eq!(cipher.decrypt_cache(CONTEXT, sealed).unwrap(), "сессия");
@@ -100,7 +97,6 @@ mod tests {
         );
         assert!(cipher.decrypt_cache(CONTEXT, "plaintext").is_err());
         assert!(cipher.decrypt_cache(CONTEXT, "cache:v1:AA").is_err());
-        // The retired password format is no longer accepted anywhere.
         assert!(
             cipher
                 .decrypt_cache(

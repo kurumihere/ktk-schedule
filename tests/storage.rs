@@ -241,7 +241,6 @@ async fn notifications_are_remembered_and_need_a_live_session() {
         [42, 43]
     );
     store.mark_notified(42, "2026-09-01").await.unwrap();
-    // Without a session there is nothing to load: only a new sign-in brings it back.
     store.delete_session(43).await.unwrap();
     store.close().await;
     let store = Storage::open(path.to_str().unwrap(), cipher())
@@ -368,7 +367,7 @@ async fn cache_payloads_are_encrypted_and_cannot_be_swapped_between_rows() {
     store.close().await;
 }
 
-/// Build a database exactly as an older release left it: migrations up to `version`.
+/// Apply migrations through the requested version.
 async fn database_at(path: &std::path::Path, version: i64) -> SqlitePool {
     let pool = SqlitePool::connect_with(
         SqliteConnectOptions::new()
@@ -438,7 +437,7 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
     let path = tmp.path().join("v4.db");
     let pool = database_at(&path, 4).await;
     let cipher = cipher();
-    // A real v2 password ciphertext ("пароль") and a recognizable login.
+    // Legacy encrypted password and login fixture.
     let password = "v2:BwcHBwcHBwcHBwcHTxoRFaKs0mRPf3uM9BmjUs8X9aMjghx+JvQO5w";
     for (id, notify) in [(42_i64, 1), (43, 0)] {
         sqlx::query("INSERT INTO accounts(telegram_id,login,password,group_id,personal_subgroup,subgroup,show_all,teacher_hash,notify,notified_date) VALUES(?,'login-marker-1000204',?,269,'left','right',1,'',?,'2026-09-01')")
@@ -504,7 +503,6 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
     );
     assert_eq!(store.view(42, 7).await.unwrap(), Some(view));
     assert!(store.references(42).await.unwrap().is_some());
-    // Already notified today: the upgrade must not resend the morning message.
     assert!(
         store
             .notification_ids("2026-09-01")
@@ -530,7 +528,6 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
             .unwrap();
     assert_eq!(strict, 1);
     pool.close().await;
-    // Not a trace of the old credentials in the file or its write-ahead log.
     for file in [path.clone(), path.with_extension("db-wal")] {
         if let Ok(bytes) = std::fs::read(&file) {
             for marker in ["TxoRFaKs0mRPf3uM", "login-marker-1000204"] {

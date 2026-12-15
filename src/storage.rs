@@ -11,8 +11,7 @@ use sqlx::{
 };
 use std::{path::Path, time::Duration};
 
-/// A linked college account: only settings. The site session lives in `sessions`, and no
-/// login or password is ever stored.
+/// Account settings are stored separately from site sessions.
 #[derive(Clone, Debug)]
 pub struct Account {
     /// Telegram user ID.
@@ -25,7 +24,7 @@ pub struct Account {
     pub notify: bool,
 }
 
-// Exclude legacy rows outside the 52-bit Telegram ID range without deleting user data.
+// Exclude legacy IDs outside the Telegram range.
 const MAX_TELEGRAM_ID: i64 = (1 << 52) - 1;
 
 pub struct Storage {
@@ -48,10 +47,10 @@ impl Storage {
             .foreign_keys(true)
             .pragma("secure_delete", "ON")
             .journal_mode(SqliteJournalMode::Wal)
-            // With WAL, NORMAL never corrupts the file; a power cut may lose the last commits.
+            // WAL with NORMAL may lose recent commits after a power failure.
             .synchronous(SqliteSynchronous::Normal)
             .busy_timeout(Duration::from_secs(5));
-        // SQLite serializes writes. One asynchronous worker also avoids pool-level write contention.
+        // A single connection avoids contention between SQLite writers.
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(options)
@@ -63,11 +62,10 @@ impl Storage {
         .await?;
         sqlx::migrate!().run(&pool).await?;
         if had_passwords {
-            // Migration 0005 dropped every stored password: rewrite the file so none of
-            // them survives in free pages.
+            // Reclaim pages containing credentials removed by migration 0005.
             sqlx::query("VACUUM").execute(&pool).await?;
         }
-        // Remove checkpointed pages of deleted data from the write-ahead log as well.
+        // Truncate the WAL after checkpointing.
         sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
             .execute(&pool)
             .await?;
@@ -78,7 +76,7 @@ impl Storage {
         self.pool.close().await;
     }
 
-    /// Fail fast when CREDENTIALS_SECRET changed: every saved session would be unreadable.
+    /// Check the key against a sample of recent sessions.
     pub async fn check_secret(&self) -> Result<()> {
         let rows: Vec<(i64, String)> =
             sqlx::query_as("SELECT user_id, data FROM sessions WHERE user_id <= ? ORDER BY updated_at DESC LIMIT 16")
@@ -130,8 +128,7 @@ impl Storage {
         }))
     }
 
-    /// Link an account after a successful sign-in. The notification preference survives a
-    /// re-login; everything cached for the previous college account is wiped.
+    /// Preserve notification settings and clear account-specific caches on login.
     pub async fn save_account(&self, a: &Account, session: &SessionRecord) -> Result<()> {
         let session = self.seal(("sessions", a.id), session)?;
         let mut tx = self.pool.begin().await?;
@@ -404,7 +401,6 @@ impl Storage {
             .transpose()
     }
 
-    /// Views older than 30 days and weeks older than 90 days are not worth keeping.
     pub async fn prune(&self) -> Result<()> {
         sqlx::query("DELETE FROM views WHERE updated_at < unixepoch() - 2592000")
             .execute(&self.pool)

@@ -82,7 +82,6 @@ systemctl start "$unit"
 sleep 15
 systemctl is-active --quiet "$unit"
 [[ $(systemctl show "$unit" -p NRestarts --value) == 0 ]]
-# Only prune after the new service has passed its health check.
 if [[ -n $backup ]]; then
   as_bot bash -euo pipefail -c '
     cd "$1"
