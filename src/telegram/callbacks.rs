@@ -113,9 +113,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
                         .ok_or_else(|| anyhow!("invalid schedule date"))?,
                 );
                 view.screen = Screen::Schedule;
-                return app
-                    .show_loaded(&a, &view, Some(message), &loaded, false, "")
-                    .await;
+                return app.show_loaded(&a, &view, Some(message), &loaded).await;
             }
             _ => return Ok(()),
         },
@@ -149,24 +147,17 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     };
     let is_personal = view.scope(a) == "personal";
     let subjects = visible_subjects_scoped(day, view, !a.teacher_hash.is_empty(), is_personal);
-    let assets = session
-        .assets(&subjects, !a.teacher_hash.is_empty(), false)
-        .await?;
-    let ids = limited_file_ids(
-        subjects
-            .iter()
-            .flat_map(|s| s.extra_data.homework.files.iter().copied()),
-    )?;
+    let ids = lesson_file_ids(&subjects)?;
     if ids.is_empty() {
         app.send(a.id, tr!(NO_FILES)).await?;
         return Ok(());
     }
     let caption = |id: i64| {
-        assets
-            .documents
-            .get(&id)
-            .map(|d| d.caption.clone())
-            .unwrap_or_else(|| format!("file_{id}"))
+        session
+            .client
+            .document(id)
+            .map(|d| d.caption)
+            .unwrap_or_else(|_| format!("file_{id}"))
     };
     let mut list = tr!(FILES_HEADER).to_string();
     for id in &ids {

@@ -9,7 +9,7 @@ impl Workspace {
             .cloned()
     }
 
-    pub async fn document(&self, id: i64) -> Result<Document> {
+    pub fn document(&self, id: i64) -> Result<Document> {
         let file = self
             .digital_file(id)
             .context("file was not listed by this session")?;

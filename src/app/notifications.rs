@@ -33,8 +33,7 @@ impl App {
         }
         let is_personal = view.scope(&account) == "personal";
         if !non_school_day_scoped(day, &view, !account.teacher_hash.is_empty(), is_personal) {
-            self.show_loaded(&account, &view, None, &loaded, false, "")
-                .await?;
+            self.show_loaded(&account, &view, None, &loaded).await?;
         }
         self.storage.mark_notified(id, &today.to_string()).await
     }

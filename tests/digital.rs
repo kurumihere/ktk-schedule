@@ -580,7 +580,7 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
     assert!(!days[3].subjects[0].extended_data.remote);
     assert_eq!(visible_subjects(&days[2], &view, true).len(), 1);
 
-    assert_eq!(client.document(501).await.unwrap().caption, "Лекция.pdf");
+    assert_eq!(client.document(501).unwrap().caption, "Лекция.pdf");
     let (file, name) = client.download(501).await.unwrap();
     assert_eq!(name, "Лекция.pdf");
     assert_eq!(std::fs::read(&file).unwrap(), b"%PDF");

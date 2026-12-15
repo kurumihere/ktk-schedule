@@ -51,7 +51,7 @@ async fn files_and_homework_are_discovered_and_downloaded() {
             .count(),
         1
     );
-    assert_eq!(client.document(10).await.unwrap().caption, "task.pdf");
+    assert_eq!(client.document(10).unwrap().caption, "task.pdf");
     let (bytes, name) = client.download(10).await.unwrap();
     assert_eq!(tokio::fs::read(&bytes).await.unwrap(), b"%PDF-test");
     assert_eq!(name, "task.pdf");
@@ -228,25 +228,33 @@ async fn same_origin_file_redirects_are_followed() {
     assert_eq!(tokio::fs::read(file).await.unwrap(), b"PDF");
 }
 
-#[tokio::test]
-async fn attachment_batches_are_bounded_before_metadata_requests() {
-    use ktk_schedule::model::{MAX_ATTACHMENTS, Subject};
-    let college = College::start(false).await;
-    let telegram = telegram_server().await;
-    let app = app(&college, &telegram).await;
-    let account = app.sign_in(42, "user", "password").await.unwrap();
-    let session = app.session(&account).await.unwrap();
-    let before = college.server.received_requests().await.unwrap().len();
+#[test]
+fn attachment_batches_are_bounded_across_lessons() {
+    use ktk_schedule::model::{MAX_ATTACHMENTS, Subject, lesson_file_ids};
     let mut subjects = vec![Subject::default(); MAX_ATTACHMENTS + 1];
     for (i, subject) in subjects.iter_mut().enumerate() {
         subject.extra_data.homework.files = vec![i as i64 + 1];
     }
     let refs: Vec<_> = subjects.iter().collect();
-    assert!(session.assets(&refs, false, false).await.is_err());
-    assert_eq!(
-        college.server.received_requests().await.unwrap().len(),
-        before
-    );
+    assert!(lesson_file_ids(&refs).is_err());
+}
+
+#[tokio::test]
+async fn unchanged_references_share_storage_and_updates_preserve_snapshots() {
+    use std::sync::Arc;
+    let college = College::start(false).await;
+    let client = college.login().await;
+    client.schedule(269, week(), "personal").await.unwrap();
+    let first = client.references().await;
+    client.schedule(269, week(), "personal").await.unwrap();
+    assert!(Arc::ptr_eq(&first, &client.references().await));
+    let mut update = (*first).clone();
+    update.halls.get_mut(&389).unwrap().number = "402".into();
+    client.seed_references(update).await;
+    let changed = client.references().await;
+    assert!(!Arc::ptr_eq(&first, &changed));
+    assert_eq!(first.halls[&389].number, "18А");
+    assert_eq!(changed.halls[&389].number, "402");
 }
 
 #[tokio::test]
@@ -367,7 +375,7 @@ async fn restored_session_rebuilds_file_routes_for_cached_weeks() {
     assert!(app.storage.session(42).await.unwrap().is_none());
     app.storage.save_session(42, &record).await.unwrap();
     let restored = app.session(&account).await.unwrap();
-    assert!(restored.client.document(10).await.is_err());
+    assert!(restored.client.document(10).is_err());
     let loaded = app.load(&account, &view, false).await.unwrap();
     assert!(!std::sync::Arc::ptr_eq(&first.days, &loaded.days));
     assert_eq!(

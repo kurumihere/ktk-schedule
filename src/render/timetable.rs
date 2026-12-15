@@ -1,0 +1,197 @@
+use super::time::write_time;
+use super::*;
+
+#[derive(Default)]
+pub struct Assets {
+    pub documents: HashMap<i64, Document>,
+}
+
+fn mark(value: i64) -> String {
+    match value {
+        128 => "+".into(),
+        256 => "-".into(),
+        16 => "Н".into(),
+        32 => "О".into(),
+        n => n.to_string(),
+    }
+}
+
+pub fn schedule(
+    day: &ScheduleDay,
+    view: &View,
+    refs: &ReferenceData,
+    assets: &Assets,
+    teacher: bool,
+    is_personal: bool,
+    now: DateTime<Tz>,
+) -> String {
+    render_day(
+        day,
+        view,
+        refs,
+        Audience::Private { assets, teacher },
+        is_personal,
+        now,
+    )
+}
+
+/// Shared schedules exclude marks, assignments and files.
+pub fn shared_schedule(
+    day: &ScheduleDay,
+    view: &View,
+    refs: &ReferenceData,
+    now: DateTime<Tz>,
+) -> String {
+    render_day(day, view, refs, Audience::Shared, false, now)
+}
+
+enum Audience<'a> {
+    Private { assets: &'a Assets, teacher: bool },
+    Shared,
+}
+
+fn render_day(
+    day: &ScheduleDay,
+    view: &View,
+    refs: &ReferenceData,
+    audience: Audience<'_>,
+    is_personal: bool,
+    now: DateTime<Tz>,
+) -> String {
+    let teacher = matches!(audience, Audience::Private { teacher: true, .. });
+    let date = day_date(&day.date, now.timezone());
+    let today = date == Some(now.date_naive());
+    let label = date
+        .map(|d| d.format("%d.%m.%Y").to_string())
+        .unwrap_or_else(|| day.date.clone());
+    let mut out = format!(
+        "{}{label}\n\n",
+        if today {
+            format!("{} | ", tr!(TODAY))
+        } else {
+            String::new()
+        }
+    );
+    let subjects = visible_subjects_scoped(day, view, teacher, is_personal);
+    let last = subjects
+        .iter()
+        .map(|s| s.pair)
+        .max()
+        .unwrap_or(0)
+        .clamp(0, 100);
+    if last == 0 {
+        out.push_str(no_pairs_note(date, today));
+        return out;
+    }
+    let mut buildings = HashSet::new();
+    for s in &subjects {
+        if let Some(h) = refs.halls.get(&s.lecture_hall) {
+            let (_, b) = h.parts();
+            if !b.is_empty() {
+                buildings.insert(b);
+            }
+        }
+    }
+    let show_building = buildings.len() > 1;
+    let times = refs
+        .presets
+        .get(&day.call_preset)
+        .map(timings)
+        .unwrap_or_default();
+    for pair in 1..=last {
+        let mut items = subjects.iter().filter(|s| s.pair == pair).peekable();
+        let slot = times.get(&pair);
+        let write_pair_header = |out: &mut String| {
+            out.push_str(&tr!(PAIR, pair = pair));
+            if let Some((start, end)) = slot {
+                write!(out, " [{} {}]", end - start, tr!(MINUTE)).unwrap();
+            }
+        };
+        if items.peek().is_none() {
+            write_pair_header(&mut out);
+            writeln!(out, " | {}", tr!(EMPTY)).unwrap();
+            write_time(&mut out, slot, false, now);
+            out.push('\n');
+        }
+        for s in items {
+            write_pair_header(&mut out);
+            if view.show_all
+                && let Some(sub) = personal_subgroup(&s.subgroup)
+            {
+                write!(out, " [{}]", if sub == "left" { 1 } else { 2 }).unwrap();
+            }
+            writeln!(out, " | {}", s.discipline).unwrap();
+            write_time(&mut out, slot, today, now);
+            if let Some(t) = refs.types.get(&s.extended_data.pair_type) {
+                writeln!(out, "{}", t.name).unwrap();
+            }
+            if matches!(audience, Audience::Private { teacher: false, .. }) {
+                if s.appraisal != 0 || matches!(s.mark, 128 | 256) {
+                    write!(out, "{}: ", tr!(GRADE)).unwrap();
+                    if s.appraisal != 0 {
+                        write!(out, "{}", s.appraisal).unwrap();
+                    }
+                    if matches!(s.mark, 128 | 256) {
+                        out.push_str(&mark(s.mark));
+                    }
+                    out.push('\n');
+                }
+                if s.mark != 0 && !matches!(s.mark, 128 | 256) {
+                    writeln!(out, "{}: {}", tr!(MARK), mark(s.mark)).unwrap();
+                }
+            }
+            if !teacher {
+                if !s.teacher.is_empty() {
+                    writeln!(out, "{}", s.teacher).unwrap();
+                }
+            } else if !s.group.is_empty() {
+                writeln!(out, "{}: {}", tr!(GROUP), s.group).unwrap();
+            }
+            if s.extended_data.remote {
+                writeln!(out, "{}: {}", tr!(ROOM), tr!(ONLINE)).unwrap();
+            } else if s.lecture_hall > 0 || refs.halls.contains_key(&s.lecture_hall) {
+                writeln!(
+                    out,
+                    "{}: {}",
+                    tr!(ROOM),
+                    refs.halls
+                        .get(&s.lecture_hall)
+                        .filter(|h| !h.number.is_empty())
+                        .map(|h| h.display(show_building))
+                        .unwrap_or_else(|| s.lecture_hall.to_string())
+                )
+                .unwrap();
+            }
+            let h = &s.extra_data.homework;
+            if let Audience::Private { .. } = audience {
+                write_detail(&mut out, tr!(TASK), h.task.as_deref());
+            }
+            write_detail(&mut out, tr!(WEBINAR), h.webinar.as_deref());
+            if let Audience::Private { assets, .. } = audience {
+                let n = h.files.len();
+                if n > 0 {
+                    writeln!(out, "{}", tr!(FILE_COUNT, count = n)).unwrap();
+                    if n <= 20 {
+                        for id in &h.files {
+                            write_filename(&mut out, *id, assets);
+                        }
+                    }
+                }
+            }
+            out.push('\n');
+        }
+    }
+    out.trim_end().into()
+}
+
+fn write_detail(out: &mut String, label: &str, value: Option<&str>) {
+    if let Some(value) = value.map(str::trim).filter(|s| !s.is_empty()) {
+        writeln!(out, "{label}: {value}").unwrap();
+    }
+}
+
+fn write_filename(out: &mut String, id: i64, assets: &Assets) {
+    if let Some(doc) = assets.documents.get(&id) {
+        writeln!(out, "  • {}", doc.caption).unwrap();
+    }
+}

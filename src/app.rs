@@ -13,7 +13,7 @@ use chrono_tz::Tz;
 use futures::{StreamExt, stream};
 use moka::future::Cache;
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     sync::{Arc, PoisonError, Weak},
     time::{Duration, Instant},
 };
@@ -60,7 +60,6 @@ pub struct Session {
     // Attachment routes only exist in the Workspace that fetched the week.
     generation: u64,
     pub client: Workspace,
-    docs: Cache<i64, Document>,
     /// Last persisted cookie header.
     saved_cookies: std::sync::Mutex<String>,
     /// Last persisted reference data.
@@ -76,50 +75,10 @@ impl Session {
             client,
             saved_cookies: std::sync::Mutex::new(saved_cookies),
             saved_refs: std::sync::Mutex::default(),
-            docs: Cache::builder()
-                .max_capacity(256)
-                .time_to_live(Duration::from_secs(900))
-                .build(),
         }
     }
     pub async fn references(&self) -> Arc<ReferenceData> {
         self.client.references().await
-    }
-    async fn document(&self, id: i64) -> Result<Document> {
-        self.docs
-            .try_get_with(id, self.client.document(id))
-            .await
-            .map_err(|e| anyhow!("{e}"))
-    }
-    pub async fn assets(
-        &self,
-        subjects: &[&Subject],
-        teacher: bool,
-        refresh: bool,
-    ) -> Result<Assets> {
-        let mut assets = Assets::default();
-        if teacher {
-            return Ok(assets);
-        }
-        if refresh {
-            self.docs.invalidate_all();
-        }
-        let ids = limited_file_ids(
-            subjects
-                .iter()
-                .flat_map(|s| s.extra_data.homework.files.iter().copied()),
-        )?;
-        let results = stream::iter(
-            ids.into_iter()
-                .map(|id| async move { self.document(id).await }),
-        )
-        .buffered(4)
-        .collect::<Vec<_>>()
-        .await;
-        for doc in results.into_iter().flatten() {
-            assets.documents.insert(doc.id, doc);
-        }
-        Ok(assets)
     }
 }
 

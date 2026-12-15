@@ -154,9 +154,7 @@ impl App {
                 view.select_date(date);
                 view.screen = Screen::Schedule;
             }
-            "schedule:subgroup:left"
-            | "schedule:subgroup:right"
-            | "schedule:subgroup:all" => {
+            "schedule:subgroup:left" | "schedule:subgroup:right" | "schedule:subgroup:all" => {
                 if teacher {
                     return Ok(CallbackOutcome::Done);
                 }
@@ -214,8 +212,7 @@ impl App {
         refresh: bool,
     ) -> Result<()> {
         let loaded = self.load(account, view, refresh).await?;
-        self.show_loaded(account, view, message, &loaded, refresh, "")
-            .await
+        self.show_loaded(account, view, message, &loaded).await
     }
 
     /// Preserve cached references when the response is empty.
@@ -277,43 +274,34 @@ impl App {
         account: &Account,
         view: &View,
         loaded: &Loaded,
-        refresh: bool,
-        prefix: &str,
     ) -> Result<(String, usize)> {
         let now = self.now();
         let teacher = !account.teacher_hash.is_empty();
         let is_personal = view.scope(account) == "personal";
         let mut file_count = 0;
-        let text = match self.selected_day(loaded, view.date) {
+        let mut text = match self.selected_day(loaded, view.date) {
             Some(day) if !non_school_day_scoped(day, view, teacher, is_personal) => {
                 let subjects = visible_subjects_scoped(day, view, teacher, is_personal);
-                let (refs, assets) = if let Some(session) = loaded.session.as_ref() {
-                    let (refs, assets) = tokio::join!(
-                        session.references(),
-                        session.assets(&subjects, teacher, refresh)
-                    );
-                    // Attachment failures do not block the timetable.
-                    let assets = assets.unwrap_or_else(|error| {
-                        tracing::warn!(user_id = account.id, error = %error, "attachments unavailable");
-                        Assets::default()
-                    });
-                    self.persist_references(account.id, session, &refs).await;
-                    (refs, assets)
-                } else {
-                    (
-                        self.load_references(account.id, None).await,
-                        Assets::default(),
-                    )
-                };
+                let refs = self
+                    .load_references(account.id, loaded.session.as_deref())
+                    .await;
+                let mut assets = Assets::default();
                 if !teacher {
-                    // Count distinct downloadable files.
-                    file_count =
-                        subjects
-                            .iter()
-                            .flat_map(|s| s.extra_data.homework.files.iter().copied())
-                            .filter(|id| *id > 0)
-                            .collect::<HashSet<_>>()
-                            .len();
+                    match lesson_file_ids(&subjects) {
+                        Ok(ids) => {
+                            file_count = ids.len();
+                            if let Some(session) = &loaded.session {
+                                for id in ids {
+                                    if let Ok(doc) = session.client.document(id) {
+                                        assets.documents.insert(id, doc);
+                                    }
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            tracing::warn!(user_id = account.id, %error, "attachments unavailable")
+                        }
+                    }
                 }
                 render::schedule(day, view, &refs, &assets, teacher, is_personal, now)
             }
@@ -322,7 +310,6 @@ impl App {
             }
             _ => render::no_pairs(view.date, now.date_naive() == view.date),
         };
-        let mut text = format!("{prefix}{text}");
         if let Some(group) = view.group {
             text = format!("{}{text}", render::group_header(group));
         }
@@ -368,12 +355,8 @@ impl App {
         view: &View,
         message: Option<MessageId>,
         loaded: &Loaded,
-        refresh: bool,
-        prefix: &str,
     ) -> Result<()> {
-        let (text, file_count) = self
-            .render_schedule_content(account, view, loaded, refresh, prefix)
-            .await?;
+        let (text, file_count) = self.render_schedule_content(account, view, loaded).await?;
         let now = self.now();
         let teacher = !account.teacher_hash.is_empty();
         let keyboard = telegram::schedule_keyboard(
