@@ -6,8 +6,10 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
 printf 'Building ktk-schedule on %s as %s\n' "$(uname -n)" "$(id -un)" >&2
-revision=$(git rev-parse --short=7 HEAD)
-tar -cf - . | docker run -e KTK_BUILD_REVISION="$revision" --rm -i --platform linux/amd64 "$image" sh -ec '
+commit=$(git rev-parse HEAD)
+revision=$(git rev-parse --short=7 "$commit")
+git archive "$commit" -- Cargo.toml Cargo.lock rust-toolchain.toml build.rs .env.example src locales migrations |
+  docker run -e KTK_BUILD_REVISION="$revision" --rm -i --platform linux/amd64 "$image" sh -ec '
   mkdir /src
   tar -xf - -C /src
   cd /src
@@ -19,7 +21,9 @@ tar -cf - . | docker run -e KTK_BUILD_REVISION="$revision" --rm -i --platform li
   cat target/release/ktk-schedule
 ' _ "$(id -u)" "$(id -g)" > "$stage/ktk-schedule"
 chmod 755 "$stage/ktk-schedule"
-"$stage/ktk-schedule" --version >&2
+version=$("$stage/ktk-schedule" --version)
+printf '%s\n' "$version" >&2
+[[ $version == "ktk-schedule "*" ($revision)" ]] || exit 1
 
-cp deploy/install-release.sh "$stage/"
+git show "$commit:deploy/install-release.sh" > "$stage/install-release.sh"
 tar -C "$stage" -cf - install-release.sh ktk-schedule
