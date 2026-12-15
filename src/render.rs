@@ -15,7 +15,11 @@ pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
         ("help", tr!(CMD_HELP)),
     ];
     if owner {
-        list.extend([("stats", tr!(CMD_STATS)), ("announce", tr!(CMD_ANNOUNCE))]);
+        list.extend([
+            ("stats", tr!(CMD_STATS)),
+            ("my_id", tr!(CMD_MY_ID)),
+            ("announce", tr!(CMD_ANNOUNCE)),
+        ]);
     }
     list
 }

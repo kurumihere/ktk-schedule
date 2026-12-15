@@ -151,14 +151,9 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             }
         }
         "/my_id" => {
-            app.send(
-                id,
-                &format!(
-                    "Telegram ID: {}",
-                    message.from.as_ref().map(|u| u.id.0 as i64).unwrap_or(id)
-                ),
-            )
-            .await?;
+            if owner(app, message) {
+                app.send(id, &format!("Telegram ID: {id}")).await?;
+            }
         }
         "/login" => {
             if !private(message) {

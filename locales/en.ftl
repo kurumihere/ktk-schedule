@@ -46,6 +46,7 @@ cmd-schedule = Schedule, optionally with a date, e.g. /schedule 05.11
 cmd-login = Sign in with /login username password
 cmd-logout = Sign out and delete data
 cmd-start = Main menu
+cmd-my-id = My Telegram ID
 cmd-stats = Statistics
 cmd-announce = Broadcast a message
 

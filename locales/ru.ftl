@@ -46,6 +46,7 @@ cmd-schedule = Расписание, можно с датой: /schedule 05.11
 cmd-login = Вход: /login логин пароль
 cmd-logout = Выход и удаление данных
 cmd-start = Главное меню
+cmd-my-id = Мой Telegram ID
 cmd-stats = Статистика
 cmd-announce = Рассылка всем
 

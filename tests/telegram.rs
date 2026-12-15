@@ -80,7 +80,7 @@ async fn private_command_menu_shows_core_commands_and_owner_tools() {
     assert_eq!(
         names(owner),
         [
-            "start", "schedule", "login", "logout", "help", "stats", "announce"
+            "start", "schedule", "login", "logout", "help", "stats", "my_id", "announce"
         ]
     );
 }
@@ -649,7 +649,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
     app.config.owner_id = 42;
     let app = Arc::new(app);
     // Another bot's command, chatter and the owner's statistics: silence in a group.
-    for text in ["/unknown", "hello", "/stats"] {
+    for text in ["/unknown", "hello", "/stats", "/my_id"] {
         handle_message(app.clone(), message(-100, text))
             .await
             .unwrap();
@@ -681,6 +681,26 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         .body_json()
         .unwrap();
     assert!(last["text"].as_str().unwrap().starts_with("Статистика"));
+    handle_message(app, message(42, "/my_id")).await.unwrap();
+    assert_eq!(
+        sent_messages(&server).await.last().unwrap()["text"],
+        "Telegram ID: 42"
+    );
+}
+
+#[tokio::test]
+async fn non_owner_cannot_request_id_or_stats() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let mut app = app(&college, &server).await;
+    app.config.owner_id = 43;
+    let app = Arc::new(app);
+    for command in ["/my_id", "/stats"] {
+        handle_message(app.clone(), message(42, command))
+            .await
+            .unwrap();
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]
