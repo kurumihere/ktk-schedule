@@ -322,6 +322,20 @@ mod app {
             .with_priority(1)
             .mount(&digital.server)
             .await;
+        Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("set-cookie", "education_system_auth_session=S8; Path=/")
+                    .set_body_json(seroval(&digital_week(
+                        &ktk_schedule::model::week_start(app.now().date_naive()).to_string(),
+                        "Personal",
+                        "left",
+                        "269",
+                    ))),
+            )
+            .with_priority(1)
+            .mount(&digital.server)
+            .await;
         let mut view = today_view(&app, &account);
         view.group = Some(270);
         let homework = ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_HOMEWORK;
@@ -329,7 +343,10 @@ mod app {
         let error = app.load(&account, &view, false).await.err().unwrap();
         assert!(!login_required(&error), "{error:#}");
         assert_eq!(digital.requests_to(homework).await.len(), before);
-        assert!(app.storage.session(42).await.unwrap().is_some());
+        assert_eq!(
+            app.storage.session(42).await.unwrap().unwrap().cookie,
+            "education_system_auth_session=S8"
+        );
         app.load(&account, &view, false).await.unwrap();
     }
 

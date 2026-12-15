@@ -67,6 +67,7 @@ impl App {
                     self.forget_session(account.id).await;
                     return Err(LoginRequired.into());
                 }
+                self.persist_cookies(account.id, &session).await;
                 unshare(error)
             }
             Err(error) => unshare(error),
