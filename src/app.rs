@@ -198,10 +198,11 @@ impl App {
     }
 
     pub async fn stats(&self) -> Result<String> {
-        let (users, notify) = self.storage.counts().await?;
+        let (users, notify, alerts) = self.storage.counts().await?;
         Ok(render::stats(
             users,
             notify,
+            alerts,
             self.sessions.entry_count(),
             self.started.elapsed().as_secs(),
             self.config.notify_time,

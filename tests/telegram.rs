@@ -692,7 +692,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         "stats:refresh"
     );
     app.sign_in(42, "user", "password").await.unwrap();
-    app.storage.set_notify(42, true).await.unwrap();
+    app.storage.set_alerts(42, true).await.unwrap();
     handle_callback(app.clone(), callback(42, 100, "stats:refresh"))
         .await
         .unwrap();
@@ -700,7 +700,8 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
     assert_eq!(edit["message_id"], 100);
     let text = edit["text"].as_str().unwrap();
     assert!(text.contains("Всего аккаунтов: 1"));
-    assert!(text.contains("С уведомлениями: 1"));
+    assert!(text.contains("Утреннее расписание: 0"));
+    assert!(text.contains("Изменения расписания: 1"));
     assert!(text.ends_with(&format!(
         "Время по умолчанию: {}",
         app.config.notify_time.format("%H:%M")

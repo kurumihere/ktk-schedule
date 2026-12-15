@@ -547,7 +547,7 @@ async fn only_telegram_accounts_are_counted_and_contacted() {
     }
     assert_eq!(store.ids().await.unwrap(), [42]);
     assert_eq!(store.notification_ids("2026-09-01").await.unwrap(), [42]);
-    assert_eq!(store.counts().await.unwrap(), (1, 1));
+    assert_eq!(store.counts().await.unwrap(), (1, 1, 0));
 }
 
 #[tokio::test]

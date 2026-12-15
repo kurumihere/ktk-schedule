@@ -334,9 +334,10 @@ impl Storage {
         Ok(())
     }
 
-    pub async fn counts(&self) -> Result<(i64, i64)> {
+    pub async fn counts(&self) -> Result<(i64, i64, i64)> {
         Ok(sqlx::query_as(
-            "SELECT COUNT(*), COALESCE(SUM(notify), 0) FROM accounts WHERE user_id <= ?",
+            "SELECT COUNT(*), COALESCE(SUM(a.notify), 0), COUNT(c.user_id)
+             FROM accounts a LEFT JOIN schedule_alerts c USING(user_id) WHERE a.user_id <= ?",
         )
         .bind(MAX_TELEGRAM_ID)
         .fetch_one(&self.pool)

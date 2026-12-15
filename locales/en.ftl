@@ -63,7 +63,8 @@ stats =
 
     Users
     Total accounts: { $users }
-    Notifications enabled: { $notify }
+    Morning schedules: { $notify }
+    Schedule changes: { $alerts }
 
     Bot status
     Version: { $version }
