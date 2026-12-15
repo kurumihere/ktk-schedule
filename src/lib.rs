@@ -10,3 +10,11 @@ pub mod storage;
 pub mod systemd;
 pub mod telegram;
 pub mod workspace;
+
+pub fn version() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    match option_env!("KTK_REVISION") {
+        Some(hash) => format!("{version} ({hash})"),
+        None => version.to_owned(),
+    }
+}

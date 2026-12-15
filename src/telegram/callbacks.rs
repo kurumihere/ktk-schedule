@@ -46,6 +46,9 @@ async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
 
 async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> Result<()> {
     let _guard = app.lock_user(id).await;
+    if data == "stats:refresh" {
+        return menu::stats(app, id, Some(message)).await;
+    }
     let menu_action = data.starts_with("menu:") || data.starts_with("language:");
     // A different message may still be waiting for a group number.
     if (menu_action || data == "schedule:back")

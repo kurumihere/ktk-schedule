@@ -680,7 +680,28 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         .unwrap()
         .body_json()
         .unwrap();
-    assert!(last["text"].as_str().unwrap().starts_with("Статистика"));
+    let text = last["text"].as_str().unwrap();
+    assert!(text.starts_with("Статистика"));
+    assert!(text.contains(&ktk_schedule::version()));
+    assert!(text.contains("Всего аккаунтов: 0"));
+    assert_eq!(
+        last["reply_markup"]["inline_keyboard"][0][0]["callback_data"],
+        "stats:refresh"
+    );
+    app.sign_in(42, "user", "password").await.unwrap();
+    app.storage.set_notify(42, true).await.unwrap();
+    handle_callback(app.clone(), callback(42, 100, "stats:refresh"))
+        .await
+        .unwrap();
+    let edit = last_edit(&server).await;
+    assert_eq!(edit["message_id"], 100);
+    let text = edit["text"].as_str().unwrap();
+    assert!(text.contains("Всего аккаунтов: 1"));
+    assert!(text.contains("С уведомлениями: 1"));
+    assert!(text.ends_with(&format!(
+        "Утренние уведомления: {}",
+        app.config.notify_time.format("%H:%M")
+    )));
     handle_message(app, message(42, "/my_id")).await.unwrap();
     assert_eq!(
         sent_messages(&server).await.last().unwrap()["text"],
@@ -689,7 +710,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
 }
 
 #[tokio::test]
-async fn non_owner_cannot_request_id_or_stats() {
+async fn non_owner_cannot_request_id_or_refresh_stats() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let mut app = app(&college, &server).await;
@@ -700,7 +721,18 @@ async fn non_owner_cannot_request_id_or_stats() {
             .await
             .unwrap();
     }
-    assert!(server.received_requests().await.unwrap().is_empty());
+    handle_callback(app, callback(42, 100, "stats:refresh"))
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0]
+            .url
+            .path()
+            .to_lowercase()
+            .ends_with("/answercallbackquery")
+    );
 }
 
 #[tokio::test]

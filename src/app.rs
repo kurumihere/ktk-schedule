@@ -247,7 +247,7 @@ impl App {
             notify,
             self.sessions.entry_count(),
             self.started.elapsed().as_secs(),
-            self.config.timezone,
+            self.config.notify_time,
         ))
     }
 }

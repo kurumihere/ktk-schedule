@@ -54,11 +54,16 @@ signed-in = Signed in to group { $group } | { $subgroup }.
 teacher-signed-in = Signed in as a teacher.
 stats =
     Statistics
-    Users: { $users }
-    Subscribers: { $notify }
-    Sessions in memory: { $sessions }
+
+    Users
+    Total accounts: { $users }
+    Notifications enabled: { $notify }
+
+    Bot status
+    Version: { $version }
     Uptime: { $uptime }
-    Time zone: { $tz }
+    Cached sessions: { $sessions }
+    Morning notifications: { $time }
 announce-done = Delivered: { $sent }, failed: { $failed }.
 file-failed = Could not retrieve "{ $name }".
 

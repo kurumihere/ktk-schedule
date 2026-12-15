@@ -241,7 +241,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         }
         "/stats" => {
             if owner(app, message) {
-                app.send(id, &app.stats().await?).await?;
+                menu::stats(app, id, None).await?;
             }
         }
         "/announce" => announce(app, message, args).await?,

@@ -65,14 +65,21 @@ pub fn signed_in(account: &crate::storage::Account) -> String {
     }
 }
 
-pub fn stats(users: i64, notify: i64, sessions: u64, uptime_seconds: u64, tz: Tz) -> String {
+pub fn stats(
+    users: i64,
+    notify: i64,
+    sessions: u64,
+    uptime_seconds: u64,
+    notify_time: chrono::NaiveTime,
+) -> String {
     tr!(
         STATS,
         users = users,
         notify = notify,
         sessions = sessions,
         uptime = uptime(uptime_seconds),
-        tz = tz.name()
+        version = crate::version(),
+        time = notify_time.format("%H:%M").to_string()
     )
 }
 

@@ -1,6 +1,15 @@
 use super::keyboard::selected;
 use super::*;
 
+pub(super) async fn stats(app: &App, id: i64, message: Option<MessageId>) -> Result<()> {
+    if app.config.owner_id > 0 && id == app.config.owner_id {
+        let keyboard = Keyboard::new(vec![vec![button(tr!(REFRESH), "stats:refresh")]]);
+        app.panel(id, message, &app.stats().await?, keyboard)
+            .await?;
+    }
+    Ok(())
+}
+
 fn back(target: &str) -> Vec<Button> {
     vec![button(tr!(BACK), target)]
 }
