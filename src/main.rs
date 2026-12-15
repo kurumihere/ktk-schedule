@@ -16,7 +16,11 @@ async fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [flag] if flag == "--version" => {
-            println!("ktk-schedule {}", env!("CARGO_PKG_VERSION"));
+            let version = env!("CARGO_PKG_VERSION");
+            match option_env!("KTK_REVISION") {
+                Some(hash) => println!("ktk-schedule {version} ({hash})"),
+                None => println!("ktk-schedule {version}"),
+            }
             return Ok(());
         }
         [flag] if flag == "--help" => {

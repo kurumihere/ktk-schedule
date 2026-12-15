@@ -6,7 +6,8 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
 printf 'Building ktk-schedule on %s as %s\n' "$(uname -n)" "$(id -un)" >&2
-tar -cf - . | docker run --rm -i --platform linux/amd64 "$image" sh -ec '
+revision=$(git rev-parse --short=7 HEAD)
+tar -cf - . | docker run -e KTK_BUILD_REVISION="$revision" --rm -i --platform linux/amd64 "$image" sh -ec '
   mkdir /src
   tar -xf - -C /src
   cd /src
