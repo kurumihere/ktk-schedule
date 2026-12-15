@@ -588,7 +588,27 @@ async fn language_survives_restart_and_account_replacement() {
 }
 
 #[tokio::test]
-async fn subscriptions_default_to_english_and_respect_telegram_and_manual_preferences() {
+async fn new_accounts_use_the_current_language_and_relogin_preserves_it() {
+    use ktk_schedule::i18n::Language;
+    let store = Storage::open(":memory:", cipher()).await.unwrap();
+    store
+        .save_account(&account(42), &session("A"))
+        .await
+        .unwrap();
+    assert_eq!(store.notification_language(42).await.unwrap(), Language::Ru);
+    Language::En
+        .scope(store.save_account(&account(43), &session("B")))
+        .await
+        .unwrap();
+    store
+        .save_account(&account(43), &session("C"))
+        .await
+        .unwrap();
+    assert_eq!(store.notification_language(43).await.unwrap(), Language::En);
+}
+
+#[tokio::test]
+async fn migrated_subscriptions_keep_english_and_respect_telegram_and_manual_preferences() {
     use ktk_schedule::i18n::Language;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("v5.db");

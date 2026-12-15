@@ -136,7 +136,7 @@ impl Storage {
         let session = self.seal(("sessions", a.id), session)?;
         let mut tx = self.pool.begin().await?;
         sqlx::query(
-            "INSERT INTO accounts (user_id, group_id, personal_subgroup, subgroup, show_all, teacher_hash, notify) VALUES (?, ?, ?, ?, ?, ?, ?) \
+            "INSERT INTO accounts (user_id, group_id, personal_subgroup, subgroup, show_all, teacher_hash, notify, notify_language) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT(user_id) DO UPDATE SET group_id = excluded.group_id, personal_subgroup = excluded.personal_subgroup, \
              subgroup = excluded.subgroup, show_all = excluded.show_all, teacher_hash = excluded.teacher_hash",
         )
@@ -147,6 +147,7 @@ impl Storage {
         .bind(a.show_all)
         .bind(&a.teacher_hash)
         .bind(a.notify)
+        .bind(crate::i18n::current().code())
         .execute(&mut *tx)
         .await?;
         for statement in [

@@ -56,8 +56,8 @@ fn dates_far_from_today_are_rejected_and_week_labels_never_panic() {
     assert!(within_reach(shift(date(), 3650).unwrap(), date()));
     assert!(!within_reach(shift(date(), -3651).unwrap(), date()));
     for extreme in [NaiveDate::MIN, NaiveDate::MAX] {
-        assert!(render::week_label(extreme).starts_with("Week "));
-        assert!(render::short_week_label(extreme).starts_with("Week "));
+        assert!(render::week_label(extreme).starts_with("Неделя "));
+        assert!(render::short_week_label(extreme).starts_with("Неделя "));
     }
 }
 
@@ -1161,8 +1161,8 @@ async fn language_is_scoped_to_each_request_and_site_content_is_preserved() {
     assert!(ru.contains("21 файл"));
     assert_eq!(parse_day("Tomorrow", date()), date().succ_opt());
     assert_eq!(parse_day("Thu", date()), parse_day("четверг", date()));
-    assert_eq!(Language::from_telegram(Some("fr")), Language::En);
-    assert_eq!(Language::from_telegram(None), Language::En);
+    assert_eq!(Language::from_telegram(Some("fr")), Language::Ru);
+    assert_eq!(Language::from_telegram(None), Language::Ru);
     assert_eq!(Language::from_telegram(Some("ru-RU")), Language::Ru);
 }
 

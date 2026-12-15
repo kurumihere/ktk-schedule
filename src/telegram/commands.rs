@@ -20,11 +20,13 @@ async fn set_menu(
     owner: bool,
     selected: Option<Language>,
 ) -> Result<()> {
-    for language in [Language::En, Language::Ru] {
+    // Update the previous Russian override as well as the fallback and English menus.
+    for code in [None, Some(Language::Ru), Some(Language::En)] {
+        let language = code.unwrap_or_default();
         let commands = selected.unwrap_or(language).sync_scope(|| menu(owner));
         let mut request = app.bot.set_my_commands(commands).scope(scope.clone());
-        if language == Language::Ru {
-            request = request.language_code(language.code());
+        if let Some(lang) = code {
+            request = request.language_code(lang.code());
         }
         request.await?;
         if selected.is_some() && !owner {
@@ -78,7 +80,7 @@ pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
     let lang = match &message.from {
         Some(user) if private(&message) => language(&app, user).await,
         Some(user) => Language::from_telegram(user.language_code.as_deref()),
-        None => Language::En,
+        None => Language::default(),
     };
     lang.scope(handle_localized(app, message)).await
 }

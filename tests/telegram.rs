@@ -62,8 +62,8 @@ async fn private_command_menu_shows_core_commands_and_owner_tools() {
     let everyone = names(&calls[0]);
     assert_eq!(everyone, ["start", "schedule", "login", "logout", "help"]);
     assert!(calls[0]["language_code"].is_null());
-    assert_eq!(calls[0]["commands"][0]["description"], "Main menu");
-    for (code, description) in [("ru", "Главное меню")] {
+    assert_eq!(calls[0]["commands"][0]["description"], "Главное меню");
+    for (code, description) in [("ru", "Главное меню"), ("en", "Main menu")] {
         let localized = calls
             .iter()
             .find(|call| {
@@ -394,7 +394,7 @@ async fn start_opens_the_guest_menu_and_commands_for_other_bots_are_ignored() {
         response["text"]
             .as_str()
             .unwrap()
-            .starts_with("Sign in with your college account")
+            .starts_with("Для доступа к расписанию войдите в аккаунт колледжа.")
     );
     assert_eq!(
         response["reply_markup"]["inline_keyboard"][0][0]["callback_data"],
@@ -589,7 +589,7 @@ async fn day_buttons_step_through_calendar_days_including_days_off() {
         .unwrap();
     let text = edit["text"].as_str().unwrap();
     assert!(text.contains("01.11.2026"), "{text}");
-    assert!(text.ends_with("Day off. No classes."), "{text}");
+    assert!(text.ends_with("Пар нет, выходной."), "{text}");
     let sunday = app.storage.view(42, 100).await.unwrap().unwrap();
     assert_eq!(sunday.date, NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
     handle_callback(app.clone(), callback(42, 100, "schedule:prev"))
@@ -634,7 +634,7 @@ async fn sunday_in_an_empty_week_is_shown_as_a_day_off() {
         .unwrap();
     let text = msg["text"].as_str().unwrap();
     assert!(text.contains("01.11.2026"), "{text}");
-    assert!(text.ends_with("Day off. No classes."), "{text}");
+    assert!(text.ends_with("Пар нет, выходной."), "{text}");
     assert_eq!(
         app.storage.view(42, 100).await.unwrap().unwrap().date,
         sunday
@@ -667,7 +667,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
             body["text"].as_str().unwrap().to_owned()
         })
         .collect();
-    assert_eq!(texts, ["Access denied."]);
+    assert_eq!(texts, ["Нет доступа."]);
     // In a private chat the owner still gets the statistics.
     handle_message(app.clone(), message(42, "/stats"))
         .await
@@ -680,7 +680,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
         .unwrap()
         .body_json()
         .unwrap();
-    assert!(last["text"].as_str().unwrap().starts_with("Statistics"));
+    assert!(last["text"].as_str().unwrap().starts_with("Статистика"));
 }
 
 #[tokio::test]
@@ -884,7 +884,7 @@ async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
         sent[0]["text"]
             .as_str()
             .unwrap()
-            .starts_with("Group 269 | ")
+            .starts_with("Группа 269 | ")
     );
     let keyboard = &sent[0]["reply_markup"]["inline_keyboard"];
     assert_eq!(keyboard[0][0]["callback_data"], "menu:today");
@@ -920,7 +920,7 @@ async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
         last_edit(&server).await["text"]
             .as_str()
             .unwrap()
-            .contains("✅ Notifications on")
+            .contains("✅ Уведомления включены")
     );
     assert_eq!(sent_messages(&server).await.len(), 1);
 }
@@ -1003,7 +1003,7 @@ async fn teacher_menu_skips_subgroups_and_reuses_the_group_prompt() {
         sent_messages(&server).await[0]["text"]
             .as_str()
             .unwrap()
-            .contains("Teacher")
+            .contains("Преподаватель")
     );
     handle_callback(app.clone(), callback(42, 100, "menu:settings"))
         .await

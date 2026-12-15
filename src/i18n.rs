@@ -1,7 +1,7 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Language {
-    Ru,
     #[default]
+    Ru,
     En,
 }
 
