@@ -93,7 +93,8 @@ back = Back
 current-week = Current week
 
 pair = Class { $pair }
-empty = Free period
+gap = Free period | Class { $pair }
+gap-range = Free period | Classes { $first } - { $last }
 lesson-theory = Theory
 lesson-practice = Practice
 lesson-lab = Lab

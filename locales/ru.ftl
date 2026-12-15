@@ -93,7 +93,8 @@ back = Назад
 current-week = Текущая неделя
 
 pair = { $pair } пара
-empty = пусто
+gap = Окно | { $pair } пара
+gap-range = Окно | пары { $first } - { $last }
 lesson-theory = Теория
 lesson-practice = Практика
 lesson-lab = Лабораторная

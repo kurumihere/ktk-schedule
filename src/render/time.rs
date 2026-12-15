@@ -51,6 +51,41 @@ pub fn timings(preset: &Preset) -> HashMap<i64, (i64, i64)> {
     timings
 }
 
+fn write_interval(out: &mut String, start: i64, end: i64) {
+    write!(
+        out,
+        "{:02}:{:02} - {:02}:{:02}",
+        start / 60,
+        start % 60,
+        end / 60,
+        end % 60
+    )
+    .unwrap();
+}
+
+pub(super) fn write_gap(
+    out: &mut String,
+    previous: i64,
+    next: i64,
+    times: &HashMap<i64, (i64, i64)>,
+) {
+    let first = previous + 1;
+    let last = next - 1;
+    let label = if first == last {
+        tr!(GAP, pair = first)
+    } else {
+        tr!(GAP_RANGE, first = first, last = last)
+    };
+    writeln!(out, "{label}").unwrap();
+    if let (Some(&(_, start)), Some(&(end, _))) = (times.get(&previous), times.get(&next))
+        && start < end
+    {
+        write_interval(out, start, end);
+        writeln!(out, " | {}", duration((end - start) * 60)).unwrap();
+    }
+    out.push('\n');
+}
+
 pub(super) fn write_time(
     out: &mut String,
     time: Option<&(i64, i64)>,
@@ -64,15 +99,7 @@ pub(super) fn write_time(
         }
         return;
     };
-    write!(
-        out,
-        "{:02}:{:02} - {:02}:{:02}",
-        start / 60,
-        start % 60,
-        end / 60,
-        end % 60
-    )
-    .unwrap();
+    write_interval(out, start, end);
     if let Some(kind) = kind {
         write!(out, " | {kind}").unwrap();
     }

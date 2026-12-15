@@ -79,8 +79,8 @@ fn zero_based_calls_match_website_times_and_durations() {
     assert!(at(8, 55, 0).contains("идёт 0 мин, осталось 1 ч 10 мин"));
     assert!(!at(10, 5, 0).contains("идёт"));
     let text = at(9, 0, 0);
+    assert!(text.starts_with("Сегодня | 07.09.2026\n\n2 пара"));
     for expected in [
-        "1 пара [45 мин] | пусто\n08:00 - 08:45",
         "2 пара [70 мин] | Second\n08:55 - 10:05\nидёт 5 мин, осталось 1 ч 5 мин",
         "3 пара [70 мин] | Third\n10:15 - 11:25",
         "4 пара [70 мин] | Fourth\n11:55 - 13:05",
@@ -163,10 +163,7 @@ fn teacher_output_omits_personal_grades() {
             TZ.with_ymd_and_hms(2026, 9, 2, 12, 0, 0).unwrap(),
         )
     });
-    assert_eq!(
-        text,
-        "01.09.2026\n\n1 пара | пусто\n\n2 пара | Math\nГруппа: 269\nКабинет: 3"
-    );
+    assert_eq!(text, "01.09.2026\n\n2 пара | Math\nГруппа: 269\nКабинет: 3");
 }
 
 #[test]
@@ -363,4 +360,52 @@ fn multiline_tasks_and_deadlines_use_the_schedule_timezone() {
         text.contains("Assignment:\n1. Read\n2. Write\nDue: 02.09.2026 03:30"),
         "{text}"
     );
+}
+
+#[test]
+fn gaps_follow_visible_pairs_and_include_breaks_between_classes() {
+    let day: ScheduleDay = serde_json::from_value(json!({
+        "Date":"2026-09-01", "CallPreset":1, "Subjects":[
+            {"Pair":4,"Discipline":"Math"},
+            {"Pair":2,"Subgroup":"right","Discipline":"History"},
+            {"Pair":1,"Discipline":"Physics"}
+        ]
+    }))
+    .unwrap();
+    let mut view = View::own(&account(), date());
+    view.subgroup = "left".into();
+    let now = TZ.with_ymd_and_hms(2026, 9, 2, 12, 0, 0).unwrap();
+    let mut refs = ReferenceData::default();
+    let no_times = Language::Ru.sync_scope(|| render::shared_schedule(&day, &view, &refs, now));
+    assert_eq!(
+        no_times,
+        "01.09.2026\n\n1 пара | Physics\n\nОкно | пары 2 - 3\n\n4 пара | Math"
+    );
+    refs.presets.insert(
+        1,
+        Preset {
+            id: 1,
+            begin: "08:00".into(),
+            call_set: vec![
+                Call {
+                    duration: 90,
+                    r#break: 10,
+                    ..Default::default()
+                };
+                4
+            ],
+        },
+    );
+    let text = Language::Ru.sync_scope(|| render::shared_schedule(&day, &view, &refs, now));
+    assert!(
+        text.contains("Окно | пары 2 - 3\n09:30 - 13:00 | 3 ч 30 мин"),
+        "{text}"
+    );
+    view.show_all = true;
+    let text = Language::En.sync_scope(|| render::shared_schedule(&day, &view, &refs, now));
+    assert!(
+        text.contains("Free period | Class 3\n11:10 - 13:00 | 1 h 50 min"),
+        "{text}"
+    );
+    assert_eq!(text.matches("Free period").count(), 1);
 }

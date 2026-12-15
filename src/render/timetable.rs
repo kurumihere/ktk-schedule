@@ -1,4 +1,4 @@
-use super::time::write_time;
+use super::time::{write_gap, write_time};
 use super::*;
 
 #[derive(Default)]
@@ -115,14 +115,10 @@ fn render_day(
             String::new()
         }
     );
-    let subjects = visible_subjects_scoped(day, view, teacher, is_personal);
-    let last = subjects
-        .iter()
-        .map(|s| s.pair)
-        .max()
-        .unwrap_or(0)
-        .clamp(0, 100);
-    if last == 0 {
+    let mut subjects = visible_subjects_scoped(day, view, teacher, is_personal);
+    subjects.retain(|s| (1..=100).contains(&s.pair));
+    subjects.sort_by_key(|s| s.pair);
+    if subjects.is_empty() {
         out.push_str(no_pairs_note(date, today));
         return out;
     }
@@ -141,23 +137,21 @@ fn render_day(
         .get(&day.call_preset)
         .map(timings)
         .unwrap_or_default();
-    for pair in 1..=last {
-        let mut items = subjects.iter().filter(|s| s.pair == pair).peekable();
+    let mut previous = None;
+    for items in subjects.chunk_by(|a, b| a.pair == b.pair) {
+        let pair = items[0].pair;
+        if let Some(prev) = previous
+            && pair > prev + 1
+        {
+            write_gap(&mut out, prev, pair, &times);
+        }
+        previous = Some(pair);
         let slot = times.get(&pair);
-        let write_pair_header = |out: &mut String| {
+        for s in items {
             out.push_str(&tr!(PAIR, pair = pair));
             if let Some((start, end)) = slot {
                 write!(out, " [{} {}]", end - start, tr!(MINUTE)).unwrap();
             }
-        };
-        if items.peek().is_none() {
-            write_pair_header(&mut out);
-            writeln!(out, " | {}", tr!(EMPTY)).unwrap();
-            write_time(&mut out, slot, None, false, now);
-            out.push('\n');
-        }
-        for s in items {
-            write_pair_header(&mut out);
             if view.show_all
                 && let Some(sub) = personal_subgroup(&s.subgroup)
             {
