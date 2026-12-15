@@ -118,7 +118,12 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                 let mut call_set = Vec::new();
                 if let Some(steps) = cp.get("steps").and_then(Value::as_array) {
                     for step in steps {
-                        let pos = step.get("position").and_then(Value::as_i64).unwrap_or(0);
+                        let pair_number = step
+                            .get("position")
+                            .and_then(Value::as_i64)
+                            .filter(|&pos| pos >= 0)
+                            .and_then(|pos| pos.checked_add(1))
+                            .unwrap_or_else(|| call_set.len() as i64 + 1);
                         let duration = step.get("duration").and_then(Value::as_i64).unwrap_or(0);
                         let break_duration = step
                             .get("breakDuration")
@@ -127,7 +132,7 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                         call_set.push(Call {
                             duration,
                             r#break: break_duration,
-                            pair_number: pos + 1,
+                            pair_number,
                         });
                     }
                 }

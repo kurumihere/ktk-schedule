@@ -195,21 +195,23 @@ pub fn timings(preset: &Preset) -> HashMap<i64, (i64, i64)> {
         .map(|(_, t)| t)
         .unwrap_or(&preset.begin);
     let mut parts = time.split(':');
-    let mut minutes = parts
-        .next()
-        .and_then(|s| s.parse::<i64>().ok())
-        .unwrap_or(0)
-        * 60
-        + parts
-            .next()
-            .and_then(|s| s.parse::<i64>().ok())
-            .unwrap_or(0);
     let mut timings = HashMap::new();
+    let mut component = || parts.next()?.parse::<u8>().ok();
+    let (Some(hour @ 0..=23), Some(minute @ 0..=59)) = (component(), component()) else {
+        return timings;
+    };
+    let mut start = i64::from(hour) * 60 + i64::from(minute);
     for (i, call) in preset.call_set.iter().enumerate() {
-        // The website uses array positions; API PairNumber starts at zero.
-        let number = i as i64 + 1;
-        timings.insert(number, (minutes, minutes + call.duration));
-        minutes += call.duration + call.r#break;
+        // Later slots depend on every preceding duration and break.
+        if call.duration <= 0 || call.duration > 24 * 60 - start {
+            break;
+        }
+        let end = start + call.duration;
+        timings.insert(i as i64 + 1, (start, end));
+        if !(0..=24 * 60 - end).contains(&call.r#break) {
+            break;
+        }
+        start = end + call.r#break;
     }
     timings
 }
@@ -397,7 +399,7 @@ fn write_time(out: &mut String, time: Option<&(i64, i64)>, today: bool, now: Dat
     .unwrap();
     if today {
         let seconds = i64::from(now.num_seconds_from_midnight());
-        if seconds > start * 60 && seconds < end * 60 {
+        if seconds >= start * 60 && seconds < end * 60 {
             writeln!(
                 out,
                 "{}",

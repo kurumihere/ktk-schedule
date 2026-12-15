@@ -444,6 +444,29 @@ fn personal_scope_uses_the_linked_subgroup_not_a_global_default() {
 }
 
 #[test]
+fn invalid_bell_times_do_not_invent_midnight_or_overflow() {
+    let (_, mut refs) = digital_week(&json!({
+        "days": [], "callPresets": [{"id": 1, "steps": [
+            {"position":0,"duration":45,"breakDuration":10},
+            {"position":i64::MAX,"duration":i64::MAX,"breakDuration":0}
+        ]}]
+    }))
+    .unwrap();
+    let mut preset = refs.presets.remove(&1).unwrap();
+    assert_eq!(preset.call_set[1].pair_number, 2);
+    for begin in ["", "25:00", "08:60", "broken", "9223372036854775807:00"] {
+        preset.begin = begin.into();
+        assert!(render::timings(&preset).is_empty(), "{begin:?}");
+    }
+    preset.begin = "08:00".into();
+    let first = HashMap::from([(1, (480, 525))]);
+    assert_eq!(render::timings(&preset), first);
+    preset.call_set[1].duration = 45;
+    preset.call_set[0].r#break = i64::MAX;
+    assert_eq!(render::timings(&preset), first);
+}
+
+#[test]
 fn zero_based_calls_match_website_times_and_durations() {
     let preset: Preset = serde_json::from_value(json!({
         "ID": 21, "Begin": "0000-01-01T08:00:00Z", "CallSet": [
@@ -480,18 +503,25 @@ fn zero_based_calls_match_website_times_and_durations() {
         presets: HashMap::from([(21, preset)]),
         ..Default::default()
     };
-    let now = TZ.with_ymd_and_hms(2026, 9, 7, 9, 0, 0).unwrap();
-    let text = Language::Ru.sync_scope(|| {
-        render::schedule(
-            &day,
-            &View::own(&account(), now.date_naive()),
-            &refs,
-            &Assets::default(),
-            false,
-            false,
-            now,
-        )
-    });
+    let at = |hour, minute, second| {
+        let now = TZ
+            .with_ymd_and_hms(2026, 9, 7, hour, minute, second)
+            .unwrap();
+        Language::Ru.sync_scope(|| {
+            render::schedule(
+                &day,
+                &View::own(&account(), now.date_naive()),
+                &refs,
+                &Assets::default(),
+                false,
+                false,
+                now,
+            )
+        })
+    };
+    assert!(at(8, 55, 0).contains("идёт 0 мин, осталось 1 ч 10 мин"));
+    assert!(!at(10, 5, 0).contains("идёт"));
+    let text = at(9, 0, 0);
     for expected in [
         "1 пара [45 мин] | пусто\n08:00 - 08:45",
         "2 пара [70 мин] | Second\n08:55 - 10:05\nидёт 5 мин, осталось 1 ч 5 мин",
