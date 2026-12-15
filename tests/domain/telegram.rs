@@ -150,7 +150,7 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
             ktk_schedule::tr!(SCHEDULE_FAILED).to_owned(),
             ktk_schedule::tr!(TIMEOUT).to_owned(),
             ktk_schedule::tr!(DATE_FORMAT).to_owned(),
-            ktk_schedule::tr!(NOTIFY_ON).to_owned(),
+            ktk_schedule::tr!(NOTIFY_SAVED, time = "07:30"),
             ktk_schedule::tr!(NOTIFY_OFF).to_owned(),
             ktk_schedule::tr!(GROUP_PROMPT).to_owned(),
             ktk_schedule::tr!(GROUP_FORMAT).to_owned(),

@@ -211,20 +211,30 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 app.send(id, tr!(PRIVATE_ONLY)).await?;
                 return Ok(());
             }
-            if account(app, id).await?.is_none() {
+            let Some(a) = account(app, id).await? else {
                 return Ok(());
-            }
+            };
             let enabled = cmd == "/notify_on";
-            app.storage.set_notify(id, enabled).await?;
-            app.send(
-                id,
-                if enabled {
-                    tr!(NOTIFY_ON)
-                } else {
-                    tr!(NOTIFY_OFF)
-                },
-            )
-            .await?;
+            let chosen = if enabled && !args.is_empty() {
+                let Ok(time) = chrono::NaiveTime::parse_from_str(args, "%H:%M") else {
+                    app.send(id, tr!(NOTIFY_FORMAT)).await?;
+                    return Ok(());
+                };
+                Some(time)
+            } else {
+                None
+            };
+            app.storage.set_notify_at(id, enabled, chosen).await?;
+            if enabled {
+                let time = chosen.unwrap_or_else(|| a.notification_time(app.config.notify_time));
+                app.send(
+                    id,
+                    &tr!(NOTIFY_SAVED, time = time.format("%H:%M").to_string()),
+                )
+                .await?;
+            } else {
+                app.send(id, tr!(NOTIFY_OFF)).await?;
+            }
         }
         "/stats" => {
             if owner(app, message) {

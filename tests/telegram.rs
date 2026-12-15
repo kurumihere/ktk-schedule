@@ -702,7 +702,7 @@ async fn groups_only_hear_the_bots_own_commands_and_owner_tools_stay_private() {
     assert!(text.contains("Всего аккаунтов: 1"));
     assert!(text.contains("С уведомлениями: 1"));
     assert!(text.ends_with(&format!(
-        "Утренние уведомления: {}",
+        "Время по умолчанию: {}",
         app.config.notify_time.format("%H:%M")
     )));
     handle_message(app, message(42, "/my_id")).await.unwrap();
@@ -1284,4 +1284,69 @@ async fn change_alerts_check_next_week_and_reset_after_a_subgroup_change() {
     app.storage.set_subgroup(42, "right", true).await.unwrap();
     app.check_changes(42, sunday).await.unwrap();
     assert_eq!(sent_messages(&server).await.len(), 1);
+}
+
+#[tokio::test]
+async fn notification_menu_edits_time_without_changing_subscriptions() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "user", "password").await.unwrap();
+    for (action, next) in [
+        ("menu:settings", "menu:notifications"),
+        ("menu:notifications", "menu:time"),
+        ("menu:time", "menu:hour:6"),
+        ("menu:hour:6", "menu:time:06:45"),
+        ("menu:time:06:45", "menu:settings"),
+    ] {
+        handle_callback(app.clone(), callback(42, 100, action))
+            .await
+            .unwrap();
+        let panel = last_edit(&server).await;
+        assert_eq!(panel["message_id"], 100);
+        assert!(panel["reply_markup"].to_string().contains(next), "{panel}");
+    }
+    let saved = app.storage.account(42).await.unwrap().unwrap();
+    assert_eq!(saved.notify_minute, Some(405));
+    assert!(!saved.notify);
+    assert!(!app.storage.alerts_enabled(42).await.unwrap());
+    handle_callback(app.clone(), callback(42, 100, "menu:notify:on"))
+        .await
+        .unwrap();
+    assert!(
+        last_edit(&server).await["reply_markup"]
+            .to_string()
+            .contains("06:45")
+    );
+    handle_callback(app.clone(), callback(42, 100, "menu:time:default"))
+        .await
+        .unwrap();
+    let saved = app.storage.account(42).await.unwrap().unwrap();
+    assert!(saved.notify);
+    assert_eq!(saved.notify_minute, None);
+    assert!(sent_messages(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn exact_notification_time_rejects_invalid_input_and_survives_toggling() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.sign_in(42, "user", "password").await.unwrap();
+    handle_message(app.clone(), message(42, "/notify_on 25:60"))
+        .await
+        .unwrap();
+    assert!(!app.storage.account(42).await.unwrap().unwrap().notify);
+    for cmd in ["/notify_on 07:43", "/notify_off", "/notify_on"] {
+        handle_message(app.clone(), message(42, cmd)).await.unwrap();
+    }
+    let saved = app.storage.account(42).await.unwrap().unwrap();
+    assert!(saved.notify);
+    assert_eq!(saved.notify_minute, Some(463));
+    assert!(
+        sent_messages(&server).await.last().unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains("07:43")
+    );
 }

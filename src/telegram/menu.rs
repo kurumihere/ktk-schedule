@@ -30,27 +30,8 @@ fn subgroup(a: &Account) -> &'static str {
     }
 }
 
-fn settings(a: &Account, alerts: bool) -> Keyboard {
-    let mut rows = vec![vec![button(
-        notifications(a.notify),
-        if a.notify {
-            "menu:notify:off"
-        } else {
-            "menu:notify:on"
-        },
-    )]];
-    rows.push(vec![button(
-        if alerts {
-            tr!(ALERTS_ON)
-        } else {
-            tr!(ALERTS_OFF)
-        },
-        if alerts {
-            "menu:alerts:off"
-        } else {
-            "menu:alerts:on"
-        },
-    )]);
+fn settings(a: &Account) -> Keyboard {
+    let mut rows = vec![vec![button(tr!(NOTIFICATIONS), "menu:notifications")]];
     if a.teacher_hash.is_empty() {
         rows.push(vec![button(subgroup(a), "menu:subgroup")]);
     }
@@ -85,6 +66,12 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
         }
         text.push('\n');
         text.push_str(notifications(a.notify));
+        if a.notify {
+            text.push_str(&format!(
+                " | {}",
+                a.notification_time(app.config.notify_time).format("%H:%M")
+            ));
+        }
         rows.push(vec![
             button(tr!(TODAY), "menu:today"),
             button(tr!(TOMORROW), "menu:tomorrow"),
@@ -237,14 +224,9 @@ async fn account_action(
             return prompt_group(app, id, mid, view, "menu:home").await;
         }
         "menu:settings" => (),
-        "menu:alerts:on" | "menu:alerts:off" => {
-            app.storage
-                .set_alerts(id, action == "menu:alerts:on")
-                .await?;
-        }
-        "menu:notify:on" | "menu:notify:off" => {
-            a.notify = action == "menu:notify:on";
-            app.storage.set_notify(id, a.notify).await?;
+        "menu:notifications" | "menu:alerts:on" | "menu:alerts:off" | "menu:notify:on"
+        | "menu:notify:off" | "menu:time" => {
+            return notification_menu(app, &mut a, message, action).await;
         }
         "menu:subgroup" if a.teacher_hash.is_empty() => {
             let keyboard = Keyboard::new(vec![
@@ -281,11 +263,12 @@ async fn account_action(
                 .set_subgroup(id, &a.subgroup, a.show_all)
                 .await?;
         }
+        _ if action.starts_with("menu:hour:") || action.starts_with("menu:time:") => {
+            return notification_menu(app, &mut a, message, action).await;
+        }
         _ => return Ok(()),
     }
-    let alerts = app.storage.alerts_enabled(id).await?;
-    let text = format!("{}\n\n{}", tr!(SETTINGS), tr!(ALERTS_INFO));
-    app.panel(id, message, &text, settings(&a, alerts)).await?;
+    app.panel(id, message, tr!(SETTINGS), settings(&a)).await?;
     Ok(())
 }
 
@@ -306,5 +289,124 @@ pub(super) async fn prompt_group(
     )
     .await?;
     app.pending_groups.insert(id, message.0).await;
+    Ok(())
+}
+
+fn hour_picker(time: chrono::NaiveTime, default: chrono::NaiveTime) -> Keyboard {
+    use chrono::Timelike;
+    let mut rows = Vec::new();
+    for start in (0..24).step_by(6) {
+        let hours = (start..start + 6).map(|h| {
+            button(
+                selected(h == time.hour(), format!("{h:02}")),
+                format!("menu:hour:{h}"),
+            )
+        });
+        rows.push(hours.collect());
+    }
+    rows.push(vec![button(
+        tr!(DEFAULT_TIME, time = default.format("%H:%M").to_string()),
+        "menu:time:default",
+    )]);
+    rows.push(back("menu:notifications"));
+    Keyboard::new(rows)
+}
+
+fn minute_picker(time: chrono::NaiveTime, hour: u32) -> Keyboard {
+    use chrono::Timelike;
+    let mut rows = Vec::new();
+    for start in (0..60).step_by(15) {
+        let minutes = (start..start + 15).step_by(5).map(|minute| {
+            let label = format!("{hour:02}:{minute:02}");
+            let active = hour == time.hour() && minute == time.minute();
+            button(selected(active, &label), format!("menu:time:{label}"))
+        });
+        rows.push(minutes.collect());
+    }
+    rows.push(back("menu:time"));
+    Keyboard::new(rows)
+}
+
+async fn notification_menu(
+    app: &App,
+    a: &mut Account,
+    message: Option<MessageId>,
+    action: &str,
+) -> Result<()> {
+    use chrono::NaiveTime;
+    let default = app.config.notify_time;
+    let mut time = a.notification_time(default);
+    let id = a.id;
+    match action {
+        "menu:notify:on" | "menu:notify:off" => {
+            a.notify = action == "menu:notify:on";
+            app.storage.set_notify(id, a.notify).await?;
+        }
+        "menu:alerts:on" | "menu:alerts:off" => {
+            app.storage
+                .set_alerts(id, action == "menu:alerts:on")
+                .await?;
+        }
+        "menu:time" => {
+            let text = format!("{}\n\n{}", tr!(CHOOSE_HOUR), tr!(EXACT_TIME));
+            app.panel(id, message, &text, hour_picker(time, default))
+                .await?;
+            return Ok(());
+        }
+        "menu:time:default" => {
+            app.storage.set_notification_time(id, None).await?;
+            time = default;
+        }
+        "menu:notifications" => (),
+        _ => {
+            if let Some(hour) = action
+                .strip_prefix("menu:hour:")
+                .and_then(|h| h.parse::<u32>().ok())
+                .filter(|h| *h < 24)
+            {
+                app.panel(id, message, tr!(CHOOSE_MINUTE), minute_picker(time, hour))
+                    .await?;
+                return Ok(());
+            }
+            let Some(chosen) = action
+                .strip_prefix("menu:time:")
+                .and_then(|s| NaiveTime::parse_from_str(s, "%H:%M").ok())
+            else {
+                return Ok(());
+            };
+            app.storage.set_notification_time(id, Some(chosen)).await?;
+            time = chosen;
+        }
+    }
+    let alerts = app.storage.alerts_enabled(id).await?;
+    let rows = vec![
+        vec![button(
+            notifications(a.notify),
+            if a.notify {
+                "menu:notify:off"
+            } else {
+                "menu:notify:on"
+            },
+        )],
+        vec![button(
+            tr!(DELIVERY_TIME, time = time.format("%H:%M").to_string()),
+            "menu:time",
+        )],
+        vec![button(
+            if alerts {
+                tr!(ALERTS_ON)
+            } else {
+                tr!(ALERTS_OFF)
+            },
+            if alerts {
+                "menu:alerts:off"
+            } else {
+                "menu:alerts:on"
+            },
+        )],
+        back("menu:settings"),
+    ];
+    let text = format!("{}\n\n{}", tr!(NOTIFICATIONS), tr!(ALERTS_INFO));
+    app.panel(id, message, &text, Keyboard::new(rows)).await?;
     Ok(())
 }

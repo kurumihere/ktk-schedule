@@ -14,7 +14,6 @@ request-failed = Could not complete the request.
 schedule-failed = Could not load the schedule.
 timeout = The website took too long to respond.
 date-format = Use a date like 01.09 or 2026-09-01.
-notify-on = Morning notifications are on.
 notify-off = Morning notifications are off.
 group-prompt = Group number:
 group-format = Use digits only for the group number.
@@ -38,7 +37,7 @@ help =
     /logout | sign out and delete data
     /help | help
 
-    Change your language and morning notifications in Settings.
+    Change your language and notifications in Settings.
 language-prompt = Choose a language / Выберите язык
 language-saved = Interface language set to English.
 
@@ -63,7 +62,7 @@ stats =
     Version: { $version }
     Uptime: { $uptime }
     Cached sessions: { $sessions }
-    Morning notifications: { $time }
+    Default delivery time: { $time }
 announce-done = Delivered: { $sent }, failed: { $failed }.
 file-failed = Could not retrieve "{ $name }".
 
@@ -167,6 +166,14 @@ help-button = Help
 settings = Settings
 tomorrow = Tomorrow
 teacher = Teacher
+notifications = Notifications
+delivery-time = Delivery time | { $time }
+choose-hour = Choose the delivery hour
+choose-minute = Choose the delivery time
+default-time = Use default | { $time }
+exact-time = For an exact time, send /notify_on 07:43
+notify-saved = Your schedule will arrive at { $time }.
+notify-format = Use HH:MM, for example /notify_on 07:30
 notify-enabled = ✅ Morning schedule on
 notify-disabled = Morning schedule off
 alerts-on = ✅ Schedule alerts on

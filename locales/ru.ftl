@@ -14,7 +14,6 @@ request-failed = Не удалось выполнить запрос.
 schedule-failed = Не удалось получить расписание.
 timeout = Сайт не ответил вовремя.
 date-format = Формат даты: 01.09 или 2026-09-01.
-notify-on = Утренняя рассылка включена.
 notify-off = Утренняя рассылка выключена.
 group-prompt = Номер группы:
 group-format = Номер группы - только цифры.
@@ -38,7 +37,7 @@ help =
     /logout | выход и удаление данных
     /help | помощь
 
-    Язык и утренние уведомления можно изменить в настройках.
+    Язык и уведомления можно изменить в настройках.
 language-prompt = Выберите язык / Choose a language
 language-saved = Язык интерфейса - русский.
 
@@ -63,7 +62,7 @@ stats =
     Версия: { $version }
     Время работы: { $uptime }
     Сессий в кеше: { $sessions }
-    Утренние уведомления: { $time }
+    Время по умолчанию: { $time }
 announce-done = Доставлено: { $sent }, ошибок: { $failed }.
 file-failed = Не удалось получить файл "{ $name }".
 
@@ -171,6 +170,14 @@ help-button = Помощь
 settings = Настройки
 tomorrow = Завтра
 teacher = Преподаватель
+notifications = Уведомления
+delivery-time = Время отправки | { $time }
+choose-hour = Выберите час отправки
+choose-minute = Выберите время отправки
+default-time = По умолчанию | { $time }
+exact-time = Для точного времени отправьте /notify_on 07:43
+notify-saved = Расписание будет приходить в { $time }.
+notify-format = Укажите время в формате ЧЧ:ММ, например /notify_on 07:30
 notify-enabled = ✅ Утреннее расписание включено
 notify-disabled = Утреннее расписание выключено
 alerts-on = ✅ Уведомлять об изменениях
