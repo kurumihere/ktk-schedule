@@ -1,0 +1,269 @@
+use super::*;
+
+#[test]
+fn empty_weeks_and_malformed_responses_are_distinct() {
+    assert!(digital_week(&json!({"days": []})).unwrap().0.is_empty());
+    assert!(digital_week(&json!({"days": [{}]})).is_err());
+    assert!(parse_digital_schedule(&json!({"error":"missing week"})).is_err());
+    assert!(parse_digital_schedule(&json!([])).is_err());
+}
+
+#[test]
+fn digital_environment_schedule_and_seroval_decoding_are_supported() {
+    let seroval_raw: Value = serde_json::from_str(
+        r#"{
+        "t": 10, "i": 0, "p": {
+            "k": ["result"],
+            "v": [{
+                "t": 10, "i": 1, "p": {
+                    "k": ["scope", "maxPairNumber", "days", "references", "callPresets", "bellScopes"],
+                    "v": [
+                        { "t": 10, "i": 2, "p": { "k": ["weekStart"], "v": [{ "t": 1, "s": "2026-10-26" }] } },
+                        { "t": 0, "s": 9 },
+                        {
+                            "t": 9, "i": 3, "a": [
+                                {
+                                    "t": 10, "i": 4, "p": {
+                                        "k": ["date", "pages"],
+                                        "v": [
+                                            { "t": 1, "s": "2026-10-26" },
+                                            {
+                                                "t": 9, "i": 5, "a": [
+                                                    {
+                                                        "t": 10, "i": 6, "p": {
+                                                            "k": ["pairs"],
+                                                            "v": [
+                                                                {
+                                                                    "t": 9, "i": 7, "a": [
+                                                                        {
+                                                                            "t": 10, "i": 8, "p": {
+                                                                                "k": ["pairNumber", "lesson"],
+                                                                                "v": [
+                                                                                    { "t": 0, "s": 2 },
+                                                                                    {
+                                                                                        "t": 10, "i": 9, "p": {
+                                                                                            "k": [
+                                                                                                "journalId", "date", "pairNumber", "groupId", "subgroup",
+                                                                                                "teacherId", "auditoriumId", "disciplineShortName",
+                                                                                                "disciplineFullName", "pairTypeId", "academicHours",
+                                                                                                "assessment"
+                                                                                            ],
+                                                                                            "v": [
+                                                                                                { "t": 0, "s": 596415 },
+                                                                                                { "t": 1, "s": "2026-10-26" },
+                                                                                                { "t": 0, "s": 2 },
+                                                                                                { "t": 1, "s": "369" },
+                                                                                                { "t": 1, "s": "left" },
+                                                                                                { "t": 1, "s": "t-1" },
+                                                                                                { "t": 0, "s": 389 },
+                                                                                                { "t": 1, "s": "СГ.02 Ин. язык в ПД" },
+                                                                                                { "t": 1, "s": "Иностранный язык" },
+                                                                                                { "t": 0, "s": 5 },
+                                                                                                { "t": 0, "s": 2 },
+                                                                                                { "t": 10, "i": 10, "p": { "k": ["grade", "mark"], "v": [{ "t": 0, "s": 0 }, { "t": 0, "s": 0 }] } }
+                                                                                            ]
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            }
+                                                                        }
+                                                                    ]
+                                                                }
+                                                            ]
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "t": 10, "i": 11, "p": {
+                                "k": ["teachers", "auditoriums", "pairTypes"],
+                                "v": [
+                                    { "t": 9, "i": 12, "a": [{ "t": 10, "i": 13, "p": { "k": ["id", "surname", "name", "patronymic"], "v": [{ "t": 1, "s": "t-1" }, { "t": 1, "s": "Бородина" }, { "t": 1, "s": "Наталья" }, { "t": 1, "s": "Владимировна" }] } }] },
+                                    { "t": 9, "i": 14, "a": [{ "t": 10, "i": 15, "p": { "k": ["auditoriumId", "code"], "v": [{ "t": 0, "s": 389 }, { "t": 1, "s": "18А" }] } }] },
+                                    { "t": 9, "i": 16, "a": [{ "t": 10, "i": 17, "p": { "k": ["id", "name", "billingType"], "v": [{ "t": 0, "s": 5 }, { "t": 1, "s": "Практика" }, { "t": 1, "s": "Practice" }] } }] }
+                                ]
+                            }
+                        },
+                        {
+                            "t": 9, "i": 18, "a": [
+                                {
+                                    "t": 10, "i": 19, "p": {
+                                        "k": ["id", "name", "beginTime", "steps"],
+                                        "v": [
+                                            { "t": 0, "s": 55 },
+                                            { "t": 1, "s": "понедельник" },
+                                            { "t": 1, "s": "08:00" },
+                                            {
+                                                "t": 9, "i": 20, "a": [
+                                                    { "t": 10, "i": 21, "p": { "k": ["position", "duration", "breakDuration"], "v": [{ "t": 0, "s": 0 }, { "t": 0, "s": 30 }, { "t": 0, "s": 10 }] } },
+                                                    { "t": 10, "i": 22, "p": { "k": ["position", "duration", "breakDuration"], "v": [{ "t": 0, "s": 1 }, { "t": 0, "s": 70 }, { "t": 0, "s": 10 }] } }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "t": 9, "i": 23, "a": [
+                                {
+                                    "t": 10, "i": 24, "p": {
+                                        "k": ["assignments"],
+                                        "v": [
+                                            {
+                                                "t": 9, "i": 25, "a": [
+                                                    { "t": 10, "i": 26, "p": { "k": ["date", "presetId"], "v": [{ "t": 1, "s": "2026-10-26" }, { "t": 0, "s": 55 }] } }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }]
+        }
+    }"#,
+    )
+    .unwrap();
+
+    let (days, refs) = parse_digital_schedule(&seroval_raw).unwrap();
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].date, "2026-10-26");
+    assert_eq!(days[0].call_preset, 55);
+    assert_eq!(days[0].subjects.len(), 1);
+    let s = &days[0].subjects[0];
+    assert_eq!(s.pair, 2);
+    assert_eq!(s.discipline, "СГ.02 Ин. язык в ПД");
+    assert_eq!(s.teacher, "Бородина Наталья Владимировна");
+    assert_eq!(s.subgroup, "left");
+    assert_eq!(refs.halls.get(&389).unwrap().number, "18А");
+    assert_eq!(refs.presets.get(&55).unwrap().begin, "08:00");
+    assert_eq!(refs.presets.get(&55).unwrap().call_set.len(), 2);
+    assert_eq!(refs.presets.get(&55).unwrap().call_set[1].duration, 70);
+
+    let a = account();
+    let v = View::own(&a, NaiveDate::from_ymd_opt(2026, 10, 26).unwrap());
+    let rendered = render::schedule(
+        &days[0],
+        &v,
+        &refs,
+        &Assets::default(),
+        false,
+        false,
+        TZ.with_ymd_and_hms(2026, 10, 26, 8, 0, 0).unwrap(),
+    );
+    assert!(rendered.contains("СГ.02 Ин. язык в ПД"));
+    assert!(rendered.contains("Бородина Наталья Владимировна"));
+    assert!(rendered.contains("18А"));
+    assert!(rendered.contains("08:40 - 09:50"));
+}
+
+#[test]
+fn subgroups_are_inferred_only_from_conclusive_timetables() {
+    let day = |subgroups: &[&str]| ScheduleDay {
+        subjects: subgroups
+            .iter()
+            .map(|s| Subject {
+                subgroup: (*s).into(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    assert_eq!(infer_subgroup(&[day(&["middle", "right"])]), Some("right"));
+    assert_eq!(infer_subgroup(&[day(&["left"]), day(&["1"])]), Some("left"));
+    assert_eq!(infer_subgroup(&[day(&["left"]), day(&["right"])]), None);
+    assert_eq!(infer_subgroup(&[day(&["middle"])]), None);
+    assert_eq!(infer_subgroup(&[]), None);
+}
+
+#[test]
+fn reference_merges_report_whether_anything_changed() {
+    let hall = |number: &str| Hall {
+        id: 1,
+        number: number.into(),
+        ..Default::default()
+    };
+    let mut refs = ReferenceData::default();
+    assert!(refs.is_empty());
+    let mut update = ReferenceData::default();
+    update.halls.insert(1, hall("301"));
+    assert!(refs.merge(update.clone()));
+    assert!(!refs.merge(update));
+    let mut renamed = ReferenceData::default();
+    renamed.halls.insert(1, hall("302"));
+    assert!(refs.merge(renamed));
+    assert_eq!(refs.halls[&1].number, "302");
+}
+
+#[test]
+fn filtering_keeps_common_lessons_and_avoids_copying_subjects() {
+    let day: ScheduleDay = serde_json::from_value(json!({"Subjects":[{"Discipline":"Common","Subgroup":"middle"},{"Discipline":"Left","Subgroup":"1-я подгруппа"},{"Discipline":"Right","Subgroup":"2-я подгруппа"}]})).unwrap();
+    let mut view = View::own(&account(), date());
+    let visible = visible_subjects(&day, &view, false);
+    assert_eq!(visible.len(), 2);
+    assert!(std::ptr::eq(visible[0], &day.subjects[0]));
+    assert_eq!(visible[1].discipline, "Left");
+    view.show_all = true;
+    assert_eq!(visible_subjects(&day, &view, false).len(), 3);
+}
+
+#[test]
+fn personal_scope_does_not_filter_out_personal_schedule_subjects() {
+    let day: ScheduleDay = serde_json::from_value(json!({
+        "Subjects": [
+            {"Discipline": "English", "Subgroup": "1-я подгруппа", "Pair": 2},
+            {"Discipline": "Lab", "Subgroup": "2-я подгруппа", "Pair": 4}
+        ]
+    }))
+    .unwrap();
+    let view = View::own(&account(), date());
+    let group_subjects = visible_subjects_scoped(&day, &view, false, false);
+    assert_eq!(group_subjects.len(), 1);
+    assert_eq!(group_subjects[0].discipline, "English");
+
+    let personal_subjects = visible_subjects_scoped(&day, &view, false, true);
+    assert_eq!(personal_subjects.len(), 2);
+}
+
+#[test]
+fn personal_scope_uses_the_linked_subgroup_not_a_global_default() {
+    let mut a = account();
+    a.personal_subgroup = "right".into();
+    a.subgroup = "right".into();
+    let mut v = View::own(&a, date());
+    assert_eq!(v.scope(&a), "personal");
+    v.subgroup = "left".into();
+    assert_eq!(v.scope(&a), "group:269");
+    v.group = Some(270);
+    v.select_date(shift(date(), 7).unwrap());
+    assert_eq!(v.scope(&a), "group:270");
+}
+
+#[test]
+fn nullable_records_preserve_wire_names_and_reject_wrong_types() {
+    let preset: Preset = serde_json::from_value(json!({
+        "ID": 12,
+        "Begin": null,
+        "CallSet": [{"Break": 5, "Duration": null}]
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(preset).unwrap(),
+        json!({
+            "ID": 12,
+            "Begin": "",
+            "CallSet": [{"Break": 5, "Duration": 0, "PairNumber": 0}]
+        })
+    );
+    assert!(serde_json::from_value::<Preset>(json!({"ID": "bad"})).is_err());
+    assert!(serde_json::from_value::<ScheduleDay>(json!({"Date": null})).is_err());
+    assert!(serde_json::from_value::<ExtendedData>(json!({"Remote": null})).is_err());
+}
