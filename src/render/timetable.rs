@@ -6,13 +6,24 @@ pub struct Assets {
     pub documents: HashMap<i64, Document>,
 }
 
-fn mark(value: i64) -> String {
-    match value {
-        128 => "+".into(),
-        256 => "-".into(),
-        16 => "Н".into(),
-        32 => "О".into(),
-        n => n.to_string(),
+fn write_assessment(out: &mut String, grade: i64, mark: i64) {
+    let suffix = match mark {
+        128 => "+",
+        256 => "-",
+        _ => "",
+    };
+    if grade != 0 {
+        writeln!(out, "{}: {grade}{suffix}", tr!(GRADE)).unwrap();
+    } else if !suffix.is_empty() {
+        writeln!(out, "{}: {suffix}", tr!(GRADE)).unwrap();
+    }
+    if mark != 0 && suffix.is_empty() {
+        let attendance = match mark {
+            16 => "Н".into(),
+            32 => "О".into(),
+            other => other.to_string(),
+        };
+        writeln!(out, "{}: {attendance}", tr!(MARK)).unwrap();
     }
 }
 
@@ -136,19 +147,7 @@ fn render_day(
                 writeln!(out, "{}", t.name).unwrap();
             }
             if matches!(audience, Audience::Private { teacher: false, .. }) {
-                if s.appraisal != 0 || matches!(s.mark, 128 | 256) {
-                    write!(out, "{}: ", tr!(GRADE)).unwrap();
-                    if s.appraisal != 0 {
-                        write!(out, "{}", s.appraisal).unwrap();
-                    }
-                    if matches!(s.mark, 128 | 256) {
-                        out.push_str(&mark(s.mark));
-                    }
-                    out.push('\n');
-                }
-                if s.mark != 0 && !matches!(s.mark, 128 | 256) {
-                    writeln!(out, "{}: {}", tr!(MARK), mark(s.mark)).unwrap();
-                }
+                write_assessment(&mut out, s.appraisal, s.mark);
             }
             if !teacher {
                 if !s.teacher.is_empty() {
@@ -230,6 +229,23 @@ pub(crate) fn write_filename(out: &mut String, name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grade_modifiers_and_attendance_are_distinct() {
+        crate::i18n::Language::Ru.sync_scope(|| {
+            for (grade, mark, expected) in [
+                (0, 0, ""),
+                (4, 256, "Оценка: 4-\n"),
+                (0, 128, "Оценка: +\n"),
+                (0, 16, "Отметка: Н\n"),
+                (5, 32, "Оценка: 5\nОтметка: О\n"),
+            ] {
+                let mut text = String::new();
+                write_assessment(&mut text, grade, mark);
+                assert_eq!(text, expected);
+            }
+        });
+    }
 
     #[test]
     fn each_attachment_occupies_one_list_item() {
