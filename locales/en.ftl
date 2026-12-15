@@ -123,8 +123,15 @@ file-count =
 minute = min
 hour = h
 day = d
-in-progress = { $elapsed } elapsed, { $remaining } left
-starts-in = Starts in { $time }
+pair-count =
+    { $count ->
+        [one] { $count } class
+       *[other] { $count } classes
+    }
+in-progress = Class { $pair } in progress, { $remaining } left
+starts-in = Class { $pair } starts in { $time }
+next-class = Next class at { $time }
+classes-ended = Classes have ended
 
 month-1 = January
 month-2 = February

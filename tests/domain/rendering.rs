@@ -76,12 +76,15 @@ fn zero_based_calls_match_website_times_and_durations() {
             )
         })
     };
-    assert!(at(8, 55, 0).contains("идёт 0 мин, осталось 1 ч 10 мин"));
-    assert!(!at(10, 5, 0).contains("идёт"));
+    assert!(at(8, 54, 59).contains("2-я пара начнётся через 1 мин"));
+    assert!(at(8, 55, 0).contains("Идёт 2-я пара, осталось 1 ч 10 мин"));
+    assert!(at(10, 4, 59).contains("Идёт 2-я пара, осталось 1 мин"));
+    assert!(at(10, 5, 0).contains("3-я пара начнётся через 10 мин"));
+    assert!(at(13, 45, 0).contains("Занятия закончились"));
     let text = at(9, 0, 0);
-    assert!(text.starts_with("Сегодня | 07.09.2026\n\n2 пара"));
+    assert!(text.starts_with("Сегодня | 07.09.2026\n4 пары | 08:55 - 13:45\nИдёт 2-я пара, осталось 1 ч 5 мин\nСледующая пара в 10:15\n\n2 пара"));
     for expected in [
-        "2 пара [70 мин] | Second\n08:55 - 10:05\nидёт 5 мин, осталось 1 ч 5 мин",
+        "2 пара [70 мин] | Second\n08:55 - 10:05",
         "3 пара [70 мин] | Third\n10:15 - 11:25",
         "4 пара [70 мин] | Fourth\n11:55 - 13:05",
         "5 пара [30 мин] | Fifth\n13:15 - 13:45",
@@ -145,7 +148,7 @@ fn student_schedule_text_is_preserved() {
     });
     assert_eq!(
         text,
-        "Сегодня | 01.09.2026\n\n1 пара [90 мин] | Математика\n08:00 - 09:30 | Практика\nидёт 30 мин, осталось 1 ч\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
+        "Сегодня | 01.09.2026\n1 пара | 08:00 - 09:30\nИдёт 1-я пара, осталось 1 ч\n\n1 пара [90 мин] | Математика\n08:00 - 09:30 | Практика\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
     );
 }
 
@@ -163,7 +166,10 @@ fn teacher_output_omits_personal_grades() {
             TZ.with_ymd_and_hms(2026, 9, 2, 12, 0, 0).unwrap(),
         )
     });
-    assert_eq!(text, "01.09.2026\n\n2 пара | Math\nГруппа: 269\nКабинет: 3");
+    assert_eq!(
+        text,
+        "01.09.2026\n1 пара\n\n2 пара | Math\nГруппа: 269\nКабинет: 3"
+    );
 }
 
 #[test]
@@ -183,10 +189,10 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     let now = TZ.with_ymd_and_hms(2026, 9, 1, 8, 30, 0).unwrap();
     let text = render::shared_schedule(&day, &view, &refs, now);
     assert!(
-        text.starts_with("Сегодня | 01.09.2026\n\n1 пара"),
+        text.starts_with("Сегодня | 01.09.2026\n1 пара | 08:00 - 09:30\nИдёт 1-я пара, осталось 1 ч\n\n1 пара"),
         "{text}"
     );
-    assert!(text.contains("идёт"), "{text}");
+    assert!(text.contains("Идёт"), "{text}");
     assert!(text.contains("Вебинар: https://meet.example/1"));
     for hidden in ["Оценка", "Отметка", "Задание", "Срок сдачи", "04.09.2026", "1 файл"] {
         assert!(!text.contains(hidden), "{hidden} in {text}");
@@ -368,6 +374,7 @@ fn gaps_follow_visible_pairs_and_include_breaks_between_classes() {
         "Date":"2026-09-01", "CallPreset":1, "Subjects":[
             {"Pair":4,"Discipline":"Math"},
             {"Pair":2,"Subgroup":"right","Discipline":"History"},
+            {"Pair":1,"Subgroup":"right","Discipline":"Chemistry"},
             {"Pair":1,"Discipline":"Physics"}
         ]
     }))
@@ -379,7 +386,7 @@ fn gaps_follow_visible_pairs_and_include_breaks_between_classes() {
     let no_times = Language::Ru.sync_scope(|| render::shared_schedule(&day, &view, &refs, now));
     assert_eq!(
         no_times,
-        "01.09.2026\n\n1 пара | Physics\n\nОкно | пары 2 - 3\n\n4 пара | Math"
+        "01.09.2026\n2 пары\n\n1 пара | Physics\n\nОкно | пары 2 - 3\n\n4 пара | Math"
     );
     refs.presets.insert(
         1,
@@ -401,6 +408,10 @@ fn gaps_follow_visible_pairs_and_include_breaks_between_classes() {
         text.contains("Окно | пары 2 - 3\n09:30 - 13:00 | 3 ч 30 мин"),
         "{text}"
     );
+    let during_gap = TZ.with_ymd_and_hms(2026, 9, 1, 10, 0, 0).unwrap();
+    let status =
+        Language::Ru.sync_scope(|| render::shared_schedule(&day, &view, &refs, during_gap));
+    assert!(status.contains("2 пары | 08:00 - 14:30\n4-я пара начнётся через 3 ч"));
     view.show_all = true;
     let text = Language::En.sync_scope(|| render::shared_schedule(&day, &view, &refs, now));
     assert!(
@@ -408,4 +419,5 @@ fn gaps_follow_visible_pairs_and_include_breaks_between_classes() {
         "{text}"
     );
     assert_eq!(text.matches("Free period").count(), 1);
+    assert!(text.starts_with("01.09.2026\n3 classes | 08:00 - 14:30\n\n"));
 }

@@ -125,8 +125,17 @@ file-count =
 minute = мин
 hour = ч
 day = д
-in-progress = идёт { $elapsed }, осталось { $remaining }
-starts-in = начнётся через { $time }
+pair-count =
+    { $count ->
+        [one] { $count } пара
+        [few] { $count } пары
+        [many] { $count } пар
+       *[other] { $count } пары
+    }
+in-progress = Идёт { $pair }-я пара, осталось { $remaining }
+starts-in = { $pair }-я пара начнётся через { $time }
+next-class = Следующая пара в { $time }
+classes-ended = Занятия закончились
 
 month-1 = января
 month-2 = февраля

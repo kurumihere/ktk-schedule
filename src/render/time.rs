@@ -86,13 +86,7 @@ pub(super) fn write_gap(
     out.push('\n');
 }
 
-pub(super) fn write_time(
-    out: &mut String,
-    time: Option<&(i64, i64)>,
-    kind: Option<&str>,
-    today: bool,
-    now: DateTime<Tz>,
-) {
+pub(super) fn write_time(out: &mut String, time: Option<&(i64, i64)>, kind: Option<&str>) {
     let Some(&(start, end)) = time else {
         if let Some(kind) = kind {
             writeln!(out, "{kind}").unwrap();
@@ -104,26 +98,66 @@ pub(super) fn write_time(
         write!(out, " | {kind}").unwrap();
     }
     out.push('\n');
-    if today {
-        let seconds = i64::from(now.num_seconds_from_midnight());
-        if seconds >= start * 60 && seconds < end * 60 {
+}
+
+pub(super) fn write_day_summary(
+    out: &mut String,
+    subjects: &[&Subject],
+    times: &HashMap<i64, (i64, i64)>,
+    now: Option<DateTime<Tz>>,
+) {
+    let (Some(first), Some(last)) = (subjects.first(), subjects.last()) else {
+        return;
+    };
+    let mut pairs = subjects
+        .chunk_by(|a, b| a.pair == b.pair)
+        .map(|items| items[0].pair);
+    out.push_str(&tr!(PAIR_COUNT, count = pairs.clone().count()));
+    let (Some(&(start, _)), Some(&(_, end))) = (times.get(&first.pair), times.get(&last.pair))
+    else {
+        out.push('\n');
+        return;
+    };
+    out.push_str(" | ");
+    write_interval(out, start, end);
+    out.push('\n');
+    let Some(now) = now else { return };
+    let minute = i64::from(now.num_seconds_from_midnight()) / 60;
+    while let Some(pair) = pairs.next() {
+        let Some(&(start, end)) = times.get(&pair) else {
+            return;
+        };
+        if minute >= end {
+            continue;
+        }
+        if minute < start {
+            writeln!(
+                out,
+                "{}",
+                tr!(
+                    STARTS_IN,
+                    pair = pair,
+                    time = duration((start - minute) * 60)
+                )
+            )
+            .unwrap();
+        } else {
             writeln!(
                 out,
                 "{}",
                 tr!(
                     IN_PROGRESS,
-                    elapsed = duration(seconds - start * 60),
-                    remaining = duration(end * 60 - seconds)
+                    pair = pair,
+                    remaining = duration((end - minute) * 60)
                 )
             )
             .unwrap();
-        } else if seconds < start * 60 && start * 60 - seconds <= 3600 {
-            writeln!(
-                out,
-                "{}",
-                tr!(STARTS_IN, time = duration(start * 60 - seconds))
-            )
-            .unwrap();
+            if let Some(&(next, _)) = pairs.next().and_then(|n| times.get(&n)) {
+                let time = format!("{:02}:{:02}", next / 60, next % 60);
+                writeln!(out, "{}", tr!(NEXT_CLASS, time = time)).unwrap();
+            }
         }
+        return;
     }
+    writeln!(out, "{}", tr!(CLASSES_ENDED)).unwrap();
 }

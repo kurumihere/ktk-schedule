@@ -1,4 +1,4 @@
-use super::time::{write_gap, write_time};
+use super::time::{write_day_summary, write_gap, write_time};
 use super::*;
 
 #[derive(Default)]
@@ -108,7 +108,7 @@ fn render_day(
         .map(|d| d.format("%d.%m.%Y").to_string())
         .unwrap_or_else(|| day.date.clone());
     let mut out = format!(
-        "{}{label}\n\n",
+        "{}{label}\n",
         if today {
             format!("{} | ", tr!(TODAY))
         } else {
@@ -119,6 +119,7 @@ fn render_day(
     subjects.retain(|s| (1..=100).contains(&s.pair));
     subjects.sort_by_key(|s| s.pair);
     if subjects.is_empty() {
+        out.push('\n');
         out.push_str(no_pairs_note(date, today));
         return out;
     }
@@ -137,6 +138,8 @@ fn render_day(
         .get(&day.call_preset)
         .map(timings)
         .unwrap_or_default();
+    write_day_summary(&mut out, &subjects, &times, today.then_some(now));
+    out.push('\n');
     let mut previous = None;
     for items in subjects.chunk_by(|a, b| a.pair == b.pair) {
         let pair = items[0].pair;
@@ -163,7 +166,7 @@ fn render_day(
                 .get(&s.extended_data.pair_type)
                 .map(|t| lesson_label(&t.name))
                 .filter(|name| !name.is_empty());
-            write_time(&mut out, slot, kind, today, now);
+            write_time(&mut out, slot, kind);
             if matches!(audience, Audience::Private { teacher: false, .. }) {
                 write_assessment(&mut out, s.appraisal, s.mark);
             }
