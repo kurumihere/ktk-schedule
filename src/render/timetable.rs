@@ -173,7 +173,9 @@ fn render_day(
                     writeln!(out, "{}", tr!(FILE_COUNT, count = n)).unwrap();
                     if n <= 20 {
                         for id in &h.files {
-                            write_filename(&mut out, *id, assets);
+                            if let Some(doc) = assets.documents.get(id) {
+                                write_filename(&mut out, &doc.caption);
+                            }
                         }
                     }
                 }
@@ -190,8 +192,25 @@ fn write_detail(out: &mut String, label: &str, value: Option<&str>) {
     }
 }
 
-fn write_filename(out: &mut String, id: i64, assets: &Assets) {
-    if let Some(doc) = assets.documents.get(&id) {
-        writeln!(out, "  • {}", doc.caption).unwrap();
+pub(crate) fn write_filename(out: &mut String, name: &str) {
+    out.push_str("- ");
+    out.extend(
+        name.trim()
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c }),
+    );
+    out.push('\n');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_attachment_occupies_one_list_item() {
+        let mut list = String::new();
+        write_filename(&mut list, "Задание.pdf");
+        write_filename(&mut list, "Пример\nответа.docx");
+        assert_eq!(list, "- Задание.pdf\n- Пример ответа.docx\n");
     }
 }

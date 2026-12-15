@@ -141,10 +141,11 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
             .unwrap_or_else(|_| format!("file_{id}"))
     };
     let mut list = tr!(FILES_HEADER).to_string();
+    list.push('\n');
     for id in &ids {
-        list.push_str(&format!("\n• {}", caption(*id)));
+        render::write_filename(&mut list, &caption(*id));
     }
-    app.send(a.id, &list).await?;
+    app.send(a.id, list.trim_end()).await?;
     stream::iter(ids.into_iter().map(|id| {
         let (session, caption) = (&session, &caption);
         async move {
