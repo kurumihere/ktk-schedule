@@ -21,6 +21,7 @@ fn account() -> Account {
         show_all: false,
         teacher_hash: String::new(),
         notify: false,
+        notify_minute: None,
     }
 }
 fn date() -> NaiveDate {

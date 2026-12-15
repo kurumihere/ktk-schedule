@@ -32,6 +32,7 @@ impl App {
             show_all: false,
             teacher_hash: client.teacher.clone(),
             notify: false,
+            notify_minute: None,
         };
         let record = client.session_record().await;
         let previous = self.current_session_record(id).await;

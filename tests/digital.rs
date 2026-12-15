@@ -614,6 +614,7 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
         show_all: false,
         teacher_hash: String::new(),
         notify: false,
+        notify_minute: None,
     };
     let view = View::own(&account, NaiveDate::from_ymd_opt(2026, 9, 1).unwrap());
     let names = |i: usize| -> Vec<String> {

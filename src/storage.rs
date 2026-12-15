@@ -7,6 +7,7 @@ use crate::{
     model::{ReferenceData, ScheduleDay, SessionRecord, View},
 };
 use anyhow::{Result, ensure};
+use chrono::{NaiveTime, Timelike};
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{
     SqlitePool,
@@ -25,6 +26,15 @@ pub struct Account {
     pub show_all: bool,
     pub teacher_hash: String,
     pub notify: bool,
+    pub notify_minute: Option<i64>,
+}
+
+impl Account {
+    pub fn notification_time(&self, default: NaiveTime) -> NaiveTime {
+        self.notify_minute
+            .and_then(|m| NaiveTime::from_num_seconds_from_midnight_opt((m * 60) as u32, 0))
+            .unwrap_or(default)
+    }
 }
 
 // Exclude IDs outside the Telegram range.
@@ -232,13 +242,35 @@ impl Storage {
             .unwrap_or_default())
     }
 
-    pub async fn set_notify(&self, id: i64, enabled: bool) -> Result<()> {
-        sqlx::query("UPDATE accounts SET notify = ?, notify_language = ? WHERE user_id = ?")
-            .bind(enabled)
-            .bind(crate::i18n::current().code())
+    pub async fn set_notification_time(&self, id: i64, time: Option<NaiveTime>) -> Result<()> {
+        sqlx::query("UPDATE accounts SET notify_minute = ? WHERE user_id = ?")
+            .bind(time.map(|t| i64::from(t.num_seconds_from_midnight() / 60)))
             .bind(id)
             .execute(&self.pool)
             .await?;
+        Ok(())
+    }
+
+    pub async fn set_notify(&self, id: i64, enabled: bool) -> Result<()> {
+        self.set_notify_at(id, enabled, None).await
+    }
+
+    pub(crate) async fn set_notify_at(
+        &self,
+        id: i64,
+        enabled: bool,
+        time: Option<NaiveTime>,
+    ) -> Result<()> {
+        sqlx::query(
+            "UPDATE accounts SET notify = ?, notify_language = ?,
+            notify_minute = COALESCE(?, notify_minute) WHERE user_id = ?",
+        )
+        .bind(enabled)
+        .bind(crate::i18n::current().code())
+        .bind(time.map(|t| i64::from(t.num_seconds_from_midnight() / 60)))
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
@@ -251,14 +283,44 @@ impl Storage {
         )
     }
 
-    /// Subscribers not yet notified on `date` who still have a site session.
     pub async fn notification_ids(&self, date: &str) -> Result<Vec<i64>> {
+        self.notification_window(date, 0, 1439, 0).await
+    }
+
+    pub async fn due_notification_ids(
+        &self,
+        date: &str,
+        now: NaiveTime,
+        default: NaiveTime,
+    ) -> Result<Vec<i64>> {
+        let seconds = i64::from(now.num_seconds_from_midnight());
+        let first = (seconds - 30 * 60).max(0);
+        self.notification_window(
+            date,
+            (first + 59) / 60,
+            seconds / 60,
+            i64::from(default.num_seconds_from_midnight() / 60),
+        )
+        .await
+    }
+
+    async fn notification_window(
+        &self,
+        date: &str,
+        first: i64,
+        last: i64,
+        default: i64,
+    ) -> Result<Vec<i64>> {
         Ok(sqlx::query_scalar(
-            "SELECT a.user_id FROM accounts a JOIN sessions s USING (user_id) \
-             WHERE a.user_id <= ? AND a.notify = 1 AND a.notified_date IS NOT ? ORDER BY a.user_id",
+            "SELECT a.user_id FROM accounts a JOIN sessions USING (user_id)
+             WHERE a.user_id <= ? AND a.notify = 1 AND a.notified_date IS NOT ?
+             AND COALESCE(a.notify_minute, ?) BETWEEN ? AND ? ORDER BY a.user_id",
         )
         .bind(MAX_TELEGRAM_ID)
         .bind(date)
+        .bind(default)
+        .bind(first)
+        .bind(last)
         .fetch_all(&self.pool)
         .await?)
     }

@@ -15,6 +15,7 @@ fn account(id: i64) -> Account {
         show_all: false,
         teacher_hash: String::new(),
         notify: false,
+        notify_minute: None,
     }
 }
 fn session(marker: &str) -> SessionRecord {
@@ -618,4 +619,88 @@ async fn migrated_subscriptions_keep_english_and_respect_telegram_and_manual_pre
     assert_eq!(store.language(42).await.unwrap(), None);
     store.set_language(42, Language::En).await.unwrap();
     assert_eq!(store.notification_language(42).await.unwrap(), Language::En);
+}
+
+#[tokio::test]
+async fn morning_times_are_individual_and_survive_restart() {
+    use chrono::NaiveTime;
+    let time = |h, m, s| NaiveTime::from_hms_opt(h, m, s).unwrap();
+    let default = time(7, 30, 0);
+    let date = "2026-09-01";
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("times.db");
+    let store = Storage::open(path.to_str().unwrap(), cipher())
+        .await
+        .unwrap();
+    for id in [42, 43] {
+        store
+            .save_account(&account(id), &session("A"))
+            .await
+            .unwrap();
+        store.set_notify(id, true).await.unwrap();
+    }
+    store
+        .set_notification_time(43, Some(time(8, 13, 0)))
+        .await
+        .unwrap();
+    store.close().await;
+    let store = Storage::open(path.to_str().unwrap(), cipher())
+        .await
+        .unwrap();
+    for (now, ids) in [
+        (time(7, 29, 59), vec![]),
+        (time(7, 30, 0), vec![42]),
+        (time(8, 0, 0), vec![42]),
+        (time(8, 0, 1), vec![]),
+        (time(8, 12, 59), vec![]),
+        (time(8, 13, 0), vec![43]),
+        (time(8, 43, 1), vec![]),
+    ] {
+        assert_eq!(
+            store
+                .due_notification_ids(date, now, default)
+                .await
+                .unwrap(),
+            ids,
+            "{now}"
+        );
+    }
+    store.mark_notified(43, date).await.unwrap();
+    store
+        .set_notification_time(43, Some(time(9, 0, 0)))
+        .await
+        .unwrap();
+    assert!(
+        store
+            .due_notification_ids(date, time(9, 0, 0), default)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    store
+        .set_notification_time(42, Some(time(23, 59, 0)))
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .due_notification_ids(date, time(23, 59, 59), default)
+            .await
+            .unwrap(),
+        [42]
+    );
+    assert!(
+        store
+            .due_notification_ids("2026-09-02", time(0, 0, 0), default)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    store.set_notification_time(42, None).await.unwrap();
+    assert_eq!(
+        store
+            .due_notification_ids(date, default, default)
+            .await
+            .unwrap(),
+        [42]
+    );
 }

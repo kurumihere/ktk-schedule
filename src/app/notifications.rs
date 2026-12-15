@@ -2,6 +2,10 @@ use super::*;
 
 impl App {
     pub async fn notify_one(&self, id: i64, today: NaiveDate) -> Result<()> {
+        self.deliver_notification(id, today, false).await
+    }
+
+    async fn deliver_notification(&self, id: i64, today: NaiveDate, scheduled: bool) -> Result<()> {
         let _guard = self.lock_user(id).await;
         // The recipient list may have changed while waiting for the user lock.
         let Some(account) = self
@@ -11,6 +15,17 @@ impl App {
         else {
             return Ok(());
         };
+        if scheduled {
+            let now = self.now();
+            if now.date_naive() != today
+                || !notification_due(
+                    now.time(),
+                    account.notification_time(self.config.notify_time),
+                )
+            {
+                return Ok(());
+            }
+        }
         let language = self.storage.notification_language(id).await?;
         language.scope(self.notify_localized(&account, today)).await
     }
@@ -45,33 +60,45 @@ impl App {
     pub(super) async fn background(self: Arc<Self>, stop: CancellationToken) {
         let mut ticker = tokio::time::interval(Duration::from_secs(30));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let mut last_attempt = None::<Instant>;
+        let mut attempts = HashMap::<i64, Instant>::new();
         let mut last_cleanup = Instant::now();
         loop {
             tokio::select! { _ = stop.cancelled() => break, _ = ticker.tick() => () }
             let now = self.now();
-            if notification_due(now.time(), self.config.notify_time)
-                && last_attempt.is_none_or(|t| t.elapsed() >= Duration::from_secs(300))
+            attempts.retain(|_, t| t.elapsed() < Duration::from_secs(300));
+            match self
+                .storage
+                .due_notification_ids(
+                    &now.date_naive().to_string(),
+                    now.time(),
+                    self.config.notify_time,
+                )
+                .await
             {
-                last_attempt = Some(Instant::now());
-                match self
-                    .storage
-                    .notification_ids(&now.date_naive().to_string())
-                    .await
-                {
-                    Ok(ids) => {
-                        let task = stream::iter(ids).for_each_concurrent(4, |id| {
-                            let app = &self;
-                            async move {
-                                if let Err(e) = app.notify_one(id, now.date_naive()).await {
-                                    tracing::warn!(user_id = id, error = %e, "notification failed");
-                                }
+                Ok(ids) => {
+                    let due = ids.into_iter().filter(|id| {
+                        if let std::collections::hash_map::Entry::Vacant(entry) =
+                            attempts.entry(*id)
+                        {
+                            entry.insert(Instant::now());
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    let task = stream::iter(due).for_each_concurrent(4, |id| {
+                        let app = &self;
+                        async move {
+                            if let Err(e) =
+                                app.deliver_notification(id, now.date_naive(), true).await
+                            {
+                                tracing::warn!(user_id = id, error = %e, "notification failed");
                             }
-                        });
-                        tokio::select! { _ = self.cancel.cancelled() => break, _ = task => () }
-                    }
-                    Err(e) => tracing::error!(error = %e, "could not read notification recipients"),
+                        }
+                    });
+                    tokio::select! { _ = self.cancel.cancelled() => break, _ = task => () }
                 }
+                Err(e) => tracing::error!(error = %e, "could not read notification recipients"),
             }
             if last_cleanup.elapsed() >= Duration::from_secs(300) {
                 self.user_locks
