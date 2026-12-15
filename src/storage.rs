@@ -6,15 +6,15 @@ use crate::{
 use anyhow::{Result, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{
-    Row, SqlitePool,
+    SqlitePool,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
 use std::{path::Path, time::Duration};
 
 /// Account settings are stored separately from site sessions.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, sqlx::FromRow)]
 pub struct Account {
-    /// Telegram user ID.
+    #[sqlx(rename = "user_id")]
     pub id: i64,
     pub group_id: i64,
     pub personal_subgroup: String,
@@ -108,24 +108,27 @@ impl Storage {
     }
 
     pub async fn account(&self, id: i64) -> Result<Option<Account>> {
-        let Some(row) = sqlx::query(
-            "SELECT group_id, personal_subgroup, subgroup, show_all, teacher_hash, notify FROM accounts WHERE user_id = ?",
+        Ok(sqlx::query_as("SELECT * FROM accounts WHERE user_id = ?")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?)
+    }
+
+    pub(crate) async fn pending_notification(
+        &self,
+        id: i64,
+        date: &str,
+    ) -> Result<Option<Account>> {
+        Ok(sqlx::query_as(
+            "SELECT a.* FROM accounts a JOIN sessions USING (user_id)
+             WHERE a.user_id = ? AND a.user_id <= ? AND a.notify = 1
+               AND a.notified_date IS NOT ?",
         )
         .bind(id)
+        .bind(MAX_TELEGRAM_ID)
+        .bind(date)
         .fetch_optional(&self.pool)
-        .await?
-        else {
-            return Ok(None);
-        };
-        Ok(Some(Account {
-            id,
-            group_id: row.try_get("group_id")?,
-            personal_subgroup: row.try_get("personal_subgroup")?,
-            subgroup: row.try_get("subgroup")?,
-            show_all: row.try_get("show_all")?,
-            teacher_hash: row.try_get("teacher_hash")?,
-            notify: row.try_get("notify")?,
-        }))
+        .await?)
     }
 
     /// Preserve notification settings and clear account-specific caches on login.
@@ -248,7 +251,7 @@ impl Storage {
     pub async fn notification_ids(&self, date: &str) -> Result<Vec<i64>> {
         Ok(sqlx::query_scalar(
             "SELECT a.user_id FROM accounts a JOIN sessions s USING (user_id) \
-             WHERE a.user_id <= ? AND a.notify = 1 AND (a.notified_date IS NULL OR a.notified_date <> ?) ORDER BY a.user_id",
+             WHERE a.user_id <= ? AND a.notify = 1 AND a.notified_date IS NOT ? ORDER BY a.user_id",
         )
         .bind(MAX_TELEGRAM_ID)
         .bind(date)

@@ -385,6 +385,29 @@ async fn restored_session_rebuilds_file_routes_for_cached_weeks() {
 }
 
 #[tokio::test]
+async fn queued_notifications_skip_disabled_or_expired_accounts() {
+    let college = College::start(false).await;
+    let telegram = telegram_server().await;
+    let app = app(&college, &telegram).await;
+    app.sign_in(42, "user", "password").await.unwrap();
+    let day = week().start;
+    app.storage.set_notify(42, true).await.unwrap();
+    assert_eq!(
+        app.storage
+            .notification_ids(&day.to_string())
+            .await
+            .unwrap(),
+        [42]
+    );
+    app.storage.set_notify(42, false).await.unwrap();
+    app.notify_one(42, day).await.unwrap();
+    app.storage.set_notify(42, true).await.unwrap();
+    app.storage.delete_session(42).await.unwrap();
+    app.notify_one(42, day).await.unwrap();
+    assert!(telegram.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn notification_waits_for_publication_and_then_marks_delivery() {
     let college = College::start(false).await;
     let telegram = telegram_server().await;
@@ -410,7 +433,9 @@ async fn notification_waits_for_publication_and_then_marks_delivery() {
         [42]
     );
     assert!(telegram.received_requests().await.unwrap().is_empty());
-    app.notify_one(42, day).await.unwrap();
+    let (first, second) = tokio::join!(app.notify_one(42, day), app.notify_one(42, day));
+    first.unwrap();
+    second.unwrap();
     assert!(
         app.storage
             .notification_ids(&day.to_string())

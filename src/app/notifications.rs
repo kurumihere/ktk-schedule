@@ -3,19 +3,22 @@ use super::*;
 impl App {
     pub async fn notify_one(&self, id: i64, today: NaiveDate) -> Result<()> {
         let _guard = self.lock_user(id).await;
-        let language = self.storage.notification_language(id).await?;
-        language.scope(self.notify_localized(id, today)).await
-    }
-
-    async fn notify_localized(&self, id: i64, today: NaiveDate) -> Result<()> {
-        let Some(account) = self.storage.account(id).await? else {
+        // The recipient list may have changed while waiting for the user lock.
+        let Some(account) = self
+            .storage
+            .pending_notification(id, &today.to_string())
+            .await?
+        else {
             return Ok(());
         };
-        if !account.notify {
-            return Ok(());
-        }
-        let view = View::own(&account, today);
-        let loaded = match self.load(&account, &view, false).await {
+        let language = self.storage.notification_language(id).await?;
+        language.scope(self.notify_localized(&account, today)).await
+    }
+
+    async fn notify_localized(&self, account: &Account, today: NaiveDate) -> Result<()> {
+        let id = account.id;
+        let view = View::own(account, today);
+        let loaded = match self.load(account, &view, false).await {
             Ok(loaded) => loaded,
             // Subsequent runs exclude accounts without a session.
             Err(error) if login_required(&error) => {
@@ -31,9 +34,9 @@ impl App {
         if day.subjects.is_empty() {
             return Ok(());
         }
-        let is_personal = view.scope(&account) == "personal";
+        let is_personal = view.scope(account) == "personal";
         if !non_school_day_scoped(day, &view, !account.teacher_hash.is_empty(), is_personal) {
-            self.show_loaded(&account, &view, None, &loaded).await?;
+            self.show_loaded(account, &view, None, &loaded).await?;
         }
         self.storage.mark_notified(id, &today.to_string()).await
     }
@@ -57,16 +60,14 @@ impl App {
                     .await
                 {
                     Ok(ids) => {
-                        let task = stream::iter(ids.into_iter().map(|id| {
+                        let task = stream::iter(ids).for_each_concurrent(4, |id| {
                             let app = &self;
                             async move {
                                 if let Err(e) = app.notify_one(id, now.date_naive()).await {
                                     tracing::warn!(user_id = id, error = %e, "notification failed");
                                 }
                             }
-                        }))
-                        .buffer_unordered(4)
-                        .collect::<Vec<_>>();
+                        });
                         tokio::select! { _ = self.cancel.cancelled() => break, _ = task => () }
                     }
                     Err(e) => tracing::error!(error = %e, "could not read notification recipients"),
