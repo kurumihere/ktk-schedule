@@ -1057,6 +1057,7 @@ async fn russian_guest_can_open_login_and_inline_help_without_an_account() {
         .await
         .unwrap();
     let help = last_edit(&server).await;
+    assert!(help["text"].as_str().unwrap().contains("/notify_on 07:30"));
     assert!(
         help["text"]
             .as_str()

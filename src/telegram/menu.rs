@@ -131,9 +131,10 @@ pub(super) async fn open(
             let bot = app.bot_username.as_str();
             (
                 format!(
-                    "{}\n\n{}\n\n{}\n{}",
+                    "{}\n\n{}\n\n{}\n\n{}\n{}",
                     tr!(HELP_BUTTON),
                     tr!(HELP),
+                    tr!(HELP_NOTIFICATIONS),
                     tr!(INLINE_GUIDE, bot = bot),
                     tr!(INLINE_EXAMPLE, bot = bot)
                 ),

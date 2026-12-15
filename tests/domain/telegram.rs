@@ -141,7 +141,7 @@ fn bot_texts_stay_short_neutral_and_free_of_promotion() {
             ktk_schedule::tr!(LOGIN_REJECTED).to_owned(),
             ktk_schedule::tr!(SITE_DOWN).to_owned(),
             ktk_schedule::tr!(TOO_MANY_LOGINS).to_owned(),
-            ktk_schedule::tr!(TOO_MANY_REQUESTS).to_owned(),
+            ktk_schedule::tr!(HELP_NOTIFICATIONS).to_owned(),
             ktk_schedule::tr!(LOGGED_OUT).to_owned(),
             ktk_schedule::tr!(PRIVATE_ONLY).to_owned(),
             ktk_schedule::tr!(FOREIGN_BUTTONS).to_owned(),

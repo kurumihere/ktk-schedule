@@ -5,7 +5,6 @@ login-cancelled = Sign-in cancelled. The password message could not be deleted.
 login-rejected = Incorrect username or password.
 site-down = The college website is unavailable.
 too-many-logins = Too many sign-in attempts.
-too-many-requests = Too many requests.
 logged-out = Signed out. Your data has been deleted.
 private-only = Only available in a private chat with the bot.
 foreign-buttons = These buttons only work in the owner's private chat.
@@ -32,12 +31,20 @@ inline-login = Sign in to the bot
 
 help =
     /start | main menu
-    /schedule [date] | schedule
     /login username password | sign in
+    /schedule | today’s classes
+    /schedule tomorrow | another day
+    /schedule 05.11 | date
+    /language | language
     /logout | sign out and delete data
-    /help | help
 
-    Change your language and notifications in Settings.
+help-notifications =
+    Notifications
+    /notify_on 07:30 | receive your schedule at 07:30
+    /notify_off | stop morning delivery
+
+    Turn on alerts for changes today and tomorrow separately in notification settings.
+
 language-prompt = Choose a language / Выберите язык
 language-saved = Interface language set to English.
 
