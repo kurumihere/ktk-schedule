@@ -84,9 +84,12 @@ impl App {
             for offset in [0, 7] {
                 let week = shift(today, offset).and_then(|d| Week::new(d, self.config.timezone));
                 let Ok(week) = week else { break };
-                let Ok(days) = client.schedule(group, week, "personal").await else {
-                    break;
+                let result = if offset == 0 {
+                    client.schedule(group, week, "personal").await
+                } else {
+                    client.timetable(group, week, "personal").await
                 };
+                let Ok(days) = result else { break };
                 let detected = infer_subgroup(&days);
                 if offset == 0 {
                     this_week = Some((week, days));
@@ -186,7 +189,7 @@ impl App {
         } else {
             format!("teacher:{}", account.teacher_hash)
         };
-        let check = session.client.schedule(account.group_id, week, &scope);
+        let check = session.client.timetable(account.group_id, week, &scope);
         !matches!(
             tokio::time::timeout(Duration::from_secs(20), check).await,
             Ok(Err(error)) if workspace::unauthorized(&error)

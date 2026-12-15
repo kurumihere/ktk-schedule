@@ -296,6 +296,23 @@ mod app {
     }
 
     #[tokio::test]
+    async fn subgroup_lookup_only_fetches_homework_for_the_displayed_week() {
+        let digital = Digital::start(false, "middle").await;
+        let telegram = telegram_server().await;
+        let app = digital_app(&digital, &telegram, ":memory:").await;
+        app.sign_in(42, "1000204", "secret").await.unwrap();
+        assert_eq!(digital.requests_to(DEFAULT_DIGITAL_STUDENT).await.len(), 2);
+        let tasks = digital
+            .requests_to(ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_HOMEWORK)
+            .await;
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(
+            server_fn_data(&tasks[0])["weekStart"],
+            ktk_schedule::model::week_start(app.now().date_naive()).to_string()
+        );
+    }
+
+    #[tokio::test]
     async fn a_refused_group_timetable_does_not_end_a_live_session() {
         let digital = Digital::start(false, "left").await;
         let telegram = telegram_server().await;
@@ -309,8 +326,11 @@ mod app {
             .await;
         let mut view = today_view(&app, &account);
         view.group = Some(270);
+        let homework = ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_HOMEWORK;
+        let before = digital.requests_to(homework).await.len();
         let error = app.load(&account, &view, false).await.err().unwrap();
         assert!(!login_required(&error), "{error:#}");
+        assert_eq!(digital.requests_to(homework).await.len(), before);
         assert!(app.storage.session(42).await.unwrap().is_some());
         app.load(&account, &view, false).await.unwrap();
     }
