@@ -22,12 +22,26 @@ pub struct Config {
 
 impl Config {
     pub fn load() -> Result<Self> {
-        let credentials = std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from);
+        let mut credentials = std::collections::HashMap::new();
+        if let Some(dir) = std::env::var_os("CREDENTIALS_DIRECTORY") {
+            let dir = PathBuf::from(dir);
+            for key in SECRETS {
+                match std::fs::read_to_string(dir.join(key.to_ascii_lowercase())) {
+                    Ok(value) => {
+                        credentials.insert(key, value);
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => {
+                        return Err(error)
+                            .with_context(|| format!("cannot read systemd credential {key}"));
+                    }
+                }
+            }
+        }
         Self::from_values(|key| {
             credentials
-                .as_ref()
-                .filter(|_| SECRETS.contains(&key))
-                .and_then(|dir| std::fs::read_to_string(dir.join(key.to_ascii_lowercase())).ok())
+                .get(key)
+                .cloned()
                 .or_else(|| std::env::var(key).ok())
         })
     }

@@ -40,13 +40,21 @@ async fn main() -> Result<()> {
         [flag] if flag == "--check" => (),
         _ => anyhow::bail!("unknown arguments; use --help"),
     }
-    let _ = dotenvy::dotenv();
+    match dotenvy::dotenv() {
+        Ok(_) => {}
+        Err(dotenvy::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(dotenvy::Error::Io(error)) => anyhow::bail!("cannot read .env ({error})"),
+        // Parse errors may include a line containing secrets.
+        Err(_) => anyhow::bail!("invalid .env syntax"),
+    }
+    let filter = match std::env::var("RUST_LOG") {
+        Ok(value) if !value.trim().is_empty() => tracing_subscriber::EnvFilter::try_new(value)
+            .map_err(|_| anyhow::anyhow!("invalid RUST_LOG filter"))?,
+        Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!("RUST_LOG must be UTF-8"),
+        _ => "ktk_schedule=info,teloxide=warn".into(),
+    };
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "ktk_schedule=info,teloxide=warn".into()),
-        )
-        // journald stores raw bytes: colors only for a human at a terminal.
+        .with_env_filter(filter)
         .with_ansi(std::io::stdout().is_terminal())
         .init();
     let config = ktk_schedule::config::Config::load()?;
