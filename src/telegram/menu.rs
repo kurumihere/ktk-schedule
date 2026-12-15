@@ -95,7 +95,9 @@ pub(super) async fn open(
     message: Option<MessageId>,
     action: &str,
 ) -> Result<()> {
-    app.pending_groups.invalidate(&id).await;
+    if message.is_none() {
+        app.pending_groups.invalidate(&id).await;
+    }
     if action == "menu:confirm_logout" {
         if let Some(mid) = message
             && app.pending_logout.get(&id).await == Some(mid)

@@ -285,6 +285,34 @@ async fn buttons_cannot_be_used_by_another_telegram_user() {
 }
 
 #[tokio::test]
+async fn navigation_in_another_message_keeps_group_input_active() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let mut view = View::own(&account, date());
+    view.screen = Screen::Weeks;
+    app.storage.save_view(42, 100, &view).await.unwrap();
+    handle_callback(app.clone(), callback(42, 101, "menu:group"))
+        .await
+        .unwrap();
+    for action in ["schedule:back", "menu:home"] {
+        handle_callback(app.clone(), callback(42, 100, action))
+            .await
+            .unwrap();
+        assert_eq!(app.pending_groups.get(&42).await, Some(101), "{action}");
+    }
+    handle_message(app.clone(), message(42, "270"))
+        .await
+        .unwrap();
+    assert_eq!(last_edit(&server).await["message_id"], 101);
+    assert_eq!(
+        app.storage.view(42, 101).await.unwrap().unwrap().group,
+        Some(270)
+    );
+}
+
+#[tokio::test]
 async fn back_cancels_group_input() {
     let college = College::start(false).await;
     let server = telegram_server().await;

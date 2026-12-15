@@ -126,7 +126,6 @@ impl App {
             }
             "schedule:back" => {
                 view.screen = Screen::Schedule;
-                self.pending_groups.invalidate(&account.id).await;
             }
             "schedule:today" | "schedule:week:today" => {
                 view.week_offset = 0;

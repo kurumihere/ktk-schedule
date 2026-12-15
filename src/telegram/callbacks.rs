@@ -46,7 +46,14 @@ async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
 
 async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> Result<()> {
     let _guard = app.lock_user(id).await;
-    if data.starts_with("menu:") || data.starts_with("language:") {
+    let menu_action = data.starts_with("menu:") || data.starts_with("language:");
+    // A different message may still be waiting for a group number.
+    if (menu_action || data == "schedule:back")
+        && app.pending_groups.get(&id).await == Some(message.0)
+    {
+        app.pending_groups.invalidate(&id).await;
+    }
+    if menu_action {
         return menu::open(app, id, Some(message), data).await;
     }
     if !data.starts_with("schedule:") {
