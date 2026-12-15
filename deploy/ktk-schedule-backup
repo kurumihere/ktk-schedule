@@ -17,12 +17,13 @@ dir="/var/backups/ktk-schedule/$instance"
 }
 umask 077
 target="$dir/daily-$(date +%Y%m%d).sqlite3"
-sqlite3 "$db" ".backup '$target.tmp'"
-[ "$(sqlite3 "$target.tmp" 'PRAGMA integrity_check')" = ok ] || {
-    rm -f "$target.tmp"
+tmp=$(mktemp "$dir/.daily.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+sqlite3 "$db" ".backup '$tmp'"
+[ "$(sqlite3 "$tmp" 'PRAGMA integrity_check')" = ok ] || {
     echo "backup of $instance failed the integrity check" >&2
     exit 1
 }
-mv -f "$target.tmp" "$target"
+mv -f "$tmp" "$target"
 ls -1t "$dir"/daily-*.sqlite3 | tail -n +15 | xargs -r rm -f --
 echo "saved $target"
