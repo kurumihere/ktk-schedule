@@ -243,7 +243,11 @@ impl App {
         }
     }
 
-    async fn load_references(&self, id: i64, session: Option<&Session>) -> Arc<ReferenceData> {
+    pub(crate) async fn load_references(
+        &self,
+        id: i64,
+        session: Option<&Session>,
+    ) -> Arc<ReferenceData> {
         match session {
             Some(session) => {
                 let refs = session.references().await;
@@ -323,9 +327,9 @@ impl App {
     }
 
     /// Inline results use group data and exclude private details.
-    pub async fn render_shared(
+    pub(crate) fn render_shared(
         &self,
-        account: &Account,
+        refs: &ReferenceData,
         view: &View,
         loaded: &Loaded,
     ) -> Result<String> {
@@ -335,10 +339,7 @@ impl App {
         let now = self.now();
         let text = match self.selected_day(loaded, view.date) {
             Some(day) if !non_school_day_scoped(day, view, false, false) => {
-                let refs = self
-                    .load_references(account.id, loaded.session.as_deref())
-                    .await;
-                render::shared_schedule(day, view, &refs, now)
+                render::shared_schedule(day, view, refs, now)
             }
             _ if loaded.days.is_empty() && view.date.weekday() != chrono::Weekday::Sun => {
                 tr!(NO_PAIRS_THIS_WEEK).into()

@@ -147,11 +147,12 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     dates.sort_unstable();
     dates.dedup();
     dates.push(view.date);
+    let refs = app.load_references(id, loaded.session.as_deref()).await;
     let mut articles = Vec::with_capacity(dates.len());
     for date in dates {
         let mut day = view.clone();
         day.select_date(date);
-        let text = app.render_shared(&account, &day, &loaded).await?;
+        let text = app.render_shared(&refs, &day, &loaded)?;
         let article = InlineQueryResultArticle::new(
             format!(
                 "{group}:{}:{date}",
