@@ -159,10 +159,12 @@ impl App {
                     tracing::warn!(user_id = account.id, error = %error, "saved session is unusable");
                     LoginRequired
                 })?;
+                let mut session = Session::new(client, record.cookie);
                 if let Ok(Some(refs)) = self.storage.references(account.id).await {
-                    client.seed_references(refs).await;
+                    session.client.seed_references(refs).await;
+                    session.saved_refs = std::sync::Mutex::new(Arc::downgrade(&session.references().await));
                 }
-                Ok::<_, anyhow::Error>(Arc::new(Session::new(client, record.cookie)))
+                Ok::<_, anyhow::Error>(Arc::new(session))
             })
             .await
             .map_err(unshare)

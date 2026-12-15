@@ -226,8 +226,7 @@ impl App {
                 .saved_refs
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .as_ref()
-                .is_some_and(|saved| Arc::ptr_eq(saved, refs))
+                .ptr_eq(&Arc::downgrade(refs))
         {
             return;
         }
@@ -236,7 +235,7 @@ impl App {
                 *session
                     .saved_refs
                     .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = Some(refs.clone())
+                    .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(refs)
             }
             Err(error) => {
                 tracing::warn!(user_id = id, error = %error, "could not persist reference cache")

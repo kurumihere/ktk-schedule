@@ -351,6 +351,47 @@ mod app {
     }
 
     #[tokio::test]
+    async fn restored_references_are_written_only_after_changes() {
+        let digital = Digital::start(false, "left").await;
+        let telegram = telegram_server().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("bot.sqlite3");
+        let path = db_path.to_str().unwrap();
+        let app = digital_app(&digital, &telegram, path).await;
+        let account = app.sign_in(42, "1000204", "secret").await.unwrap();
+        let view = View::own(&account, week().start);
+        let loaded = app.load(&account, &view, false).await.unwrap();
+        app.render_schedule_content(&account, &view, &loaded)
+            .await
+            .unwrap();
+        app.storage.close().await;
+        drop(app);
+        let db = sqlx::SqlitePool::connect(path).await.unwrap();
+        let snapshot = || {
+            sqlx::query_scalar::<_, String>("SELECT data FROM reference_cache WHERE user_id = 42")
+                .fetch_one(&db)
+        };
+        let original = snapshot().await.unwrap();
+        let app = digital_app(&digital, &telegram, path).await;
+        let loaded = app.load(&account, &view, false).await.unwrap();
+        app.render_schedule_content(&account, &view, &loaded)
+            .await
+            .unwrap();
+        assert!(original == snapshot().await.unwrap());
+        let client = &loaded.session.as_ref().unwrap().client;
+        let mut refs = (*client.references().await).clone();
+        refs.types.get_mut(&5).unwrap().name = "Экзамен".into();
+        client.seed_references(refs).await;
+        app.render_schedule_content(&account, &view, &loaded)
+            .await
+            .unwrap();
+        assert_eq!(
+            app.storage.references(42).await.unwrap().unwrap().types[&5].name,
+            "Экзамен"
+        );
+    }
+
+    #[tokio::test]
     async fn restarts_restore_the_session_without_signing_in() {
         let digital = Digital::start(false, "left").await;
         let telegram = telegram_server().await;

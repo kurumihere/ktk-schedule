@@ -63,7 +63,7 @@ pub struct Session {
     /// Last persisted cookie header.
     saved_cookies: std::sync::Mutex<String>,
     /// Last persisted reference data.
-    saved_refs: std::sync::Mutex<Option<Arc<ReferenceData>>>,
+    saved_refs: std::sync::Mutex<Weak<ReferenceData>>,
 }
 
 impl Session {
