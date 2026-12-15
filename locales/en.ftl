@@ -100,6 +100,7 @@ group = Group
 online = Online
 room = Room
 task = Assignment
+deadline = Due
 webinar = Webinar
 
 file-count =

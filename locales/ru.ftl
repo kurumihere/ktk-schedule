@@ -100,6 +100,7 @@ group = Группа
 online = Дистанционно
 room = Кабинет
 task = Задание
+deadline = Срок сдачи
 webinar = Вебинар
 
 file-count =

@@ -16,6 +16,16 @@ fn mark(value: i64) -> String {
     }
 }
 
+fn format_deadline(value: &str, tz: Tz) -> String {
+    if let Ok(time) = DateTime::parse_from_rfc3339(value) {
+        time.with_timezone(&tz).format("%d.%m.%Y %H:%M").to_string()
+    } else if let Ok(date) = value.parse::<NaiveDate>() {
+        date.format("%d.%m.%Y").to_string()
+    } else {
+        value.to_owned()
+    }
+}
+
 pub fn schedule(
     day: &ScheduleDay,
     view: &View,
@@ -165,6 +175,20 @@ fn render_day(
             let h = &s.extra_data.homework;
             if let Audience::Private { .. } = audience {
                 write_detail(&mut out, tr!(TASK), h.task.as_deref());
+                if let Some(value) = h
+                    .deadline
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    writeln!(
+                        out,
+                        "{}: {}",
+                        tr!(DEADLINE),
+                        format_deadline(value, now.timezone())
+                    )
+                    .unwrap();
+                }
             }
             write_detail(&mut out, tr!(WEBINAR), h.webinar.as_deref());
             if let Audience::Private { assets, .. } = audience {
@@ -188,7 +212,8 @@ fn render_day(
 
 fn write_detail(out: &mut String, label: &str, value: Option<&str>) {
     if let Some(value) = value.map(str::trim).filter(|s| !s.is_empty()) {
-        writeln!(out, "{label}: {value}").unwrap();
+        let separator = if value.contains('\n') { "\n" } else { " " };
+        writeln!(out, "{label}:{separator}{value}").unwrap();
     }
 }
 

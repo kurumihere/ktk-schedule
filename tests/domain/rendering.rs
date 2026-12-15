@@ -169,7 +169,7 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     let day: ScheduleDay = serde_json::from_value(json!({
         "Date":"2026-09-01T00:00:00Z","CallPreset":1,
         "Subjects":[{"Pair":1,"Discipline":"Math","Appraisal":5,"Mark":2,"Teacher":"Иванов",
-            "ExtraData":{"Homework":{"Task":"Прочитать §3","Webinar":"https://meet.example/1","Files":[7]}}}]
+            "ExtraData":{"Homework":{"Task":"Прочитать §3","Deadline":"2026-09-04","Webinar":"https://meet.example/1","Files":[7]}}}]
     }))
     .unwrap();
     let mut refs = ReferenceData::default();
@@ -185,11 +185,12 @@ fn shared_timetables_drop_marks_and_tasks_but_keep_live_times() {
     );
     assert!(text.contains("идёт"), "{text}");
     assert!(text.contains("Вебинар: https://meet.example/1"));
-    for hidden in ["Оценка", "Отметка", "Задание", "1 файл"] {
+    for hidden in ["Оценка", "Отметка", "Задание", "Срок сдачи", "04.09.2026", "1 файл"] {
         assert!(!text.contains(hidden), "{hidden} in {text}");
     }
     let own = render::schedule(&day, &view, &refs, &Assets::default(), false, false, now);
     assert!(own.contains("Оценка: 5") && own.contains("Задание: Прочитать §3"));
+    assert!(own.contains("Срок сдачи: 04.09.2026"));
     assert_eq!(render::inline_title(270, &view), "Группа 270 | 1 подгруппа");
     view.show_all = true;
     assert_eq!(
@@ -332,4 +333,28 @@ fn building_short_code_is_only_shown_when_multiple_buildings_exist_in_the_day() 
     });
     assert!(text_multi.contains("Кабинет: 18А (IT)"));
     assert!(text_multi.contains("Кабинет: 205 (АиВТ-1)"));
+}
+
+#[test]
+fn multiline_tasks_and_deadlines_use_the_schedule_timezone() {
+    let day: ScheduleDay = serde_json::from_value(json!({
+        "Date":"2026-09-01", "Subjects":[{"Pair":1, "Discipline":"Math",
+            "ExtraData":{"Homework":{"Task":"1. Read\n2. Write","Deadline":"2026-09-01T22:30:00Z"}}}]
+    })).unwrap();
+    let tz = chrono_tz::Asia::Yekaterinburg;
+    let text = Language::En.sync_scope(|| {
+        render::schedule(
+            &day,
+            &View::own(&account(), date()),
+            &ReferenceData::default(),
+            &Assets::default(),
+            false,
+            true,
+            tz.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap(),
+        )
+    });
+    assert!(
+        text.contains("Assignment:\n1. Read\n2. Write\nDue: 02.09.2026 03:30"),
+        "{text}"
+    );
 }
