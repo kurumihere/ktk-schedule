@@ -36,7 +36,7 @@ async fn inline_answer(server: &wiremock::MockServer) -> Value {
 }
 
 #[tokio::test]
-async fn the_command_menu_lists_every_command_in_private_chats_only() {
+async fn private_command_menu_shows_core_commands_and_owner_tools() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let mut app = app(&college, &server).await;
@@ -60,35 +60,63 @@ async fn the_command_menu_lists_every_command_in_private_chats_only() {
     };
     assert_eq!(calls[0]["scope"]["type"], "all_private_chats");
     let everyone = names(&calls[0]);
-    for command in [
-        "schedule",
-        "login",
-        "logout",
-        "notify_on",
-        "notify_off",
-        "start",
-    ] {
-        assert!(everyone.iter().any(|c| c == command), "{command}");
-    }
-    assert!(!everyone.iter().any(|c| c == "stats" || c == "announce"));
-    assert!(everyone.iter().any(|c| c == "language"));
-    assert!(everyone.iter().any(|c| c == "menu"));
+    assert_eq!(everyone, ["start", "schedule", "login", "logout", "help"]);
     assert!(calls[0]["language_code"].is_null());
-    assert_eq!(calls[0]["commands"][0]["description"], "Open the main menu");
-    let russian = calls
-        .iter()
-        .find(|call| call["language_code"] == "ru" && call["scope"]["type"] == "all_private_chats")
-        .unwrap();
-    assert_eq!(names(russian), everyone);
-    assert_eq!(
-        russian["commands"][0]["description"],
-        "Открыть главное меню"
-    );
+    assert_eq!(calls[0]["commands"][0]["description"], "Main menu");
+    for (code, description) in [("ru", "Главное меню")] {
+        let localized = calls
+            .iter()
+            .find(|call| {
+                call["language_code"] == code && call["scope"]["type"] == "all_private_chats"
+            })
+            .unwrap();
+        assert_eq!(names(localized), everyone);
+        assert_eq!(localized["commands"][0]["description"], description);
+    }
     let owner = calls
         .iter()
         .find(|call| call["scope"]["type"] == "chat" && call["language_code"].is_null())
         .unwrap();
-    assert!(names(owner).iter().any(|c| c == "announce"));
+    assert_eq!(
+        names(owner),
+        [
+            "start", "schedule", "login", "logout", "help", "stats", "announce"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn start_refreshes_the_custom_menu_and_old_schedule_buttons_still_work() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    app.storage
+        .set_language(42, ktk_schedule::i18n::Language::En)
+        .await
+        .unwrap();
+    app.sign_in(42, "user", "password").await.unwrap();
+    handle_message(app.clone(), message(42, "/start"))
+        .await
+        .unwrap();
+    let menu: Value = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .find(|r| r.url.path().to_lowercase().ends_with("/setmycommands"))
+        .unwrap()
+        .body_json()
+        .unwrap();
+    assert_eq!(menu["scope"]["chat_id"], 42);
+    assert_eq!(menu["commands"].as_array().unwrap().len(), 5);
+    assert_eq!(menu["commands"][0]["description"], "Main menu");
+    handle_callback(app.clone(), callback(42, 100, "menu:schedule"))
+        .await
+        .unwrap();
+    assert_eq!(
+        app.storage.view(42, 100).await.unwrap().unwrap().date,
+        app.now().date_naive()
+    );
 }
 
 #[tokio::test]
@@ -858,6 +886,10 @@ async fn menu_edits_one_message_and_applies_settings_to_tomorrow() {
             .unwrap()
             .starts_with("Group 269 | ")
     );
+    let keyboard = &sent[0]["reply_markup"]["inline_keyboard"];
+    assert_eq!(keyboard[0][0]["callback_data"], "menu:today");
+    assert_eq!(keyboard[0][1]["callback_data"], "menu:tomorrow");
+    assert!(!keyboard.to_string().contains("menu:schedule"));
     for action in [
         "menu:settings",
         "menu:notify:on",

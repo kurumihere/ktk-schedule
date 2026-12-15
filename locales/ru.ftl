@@ -32,23 +32,19 @@ stale-schedule = Сайт недоступен, сохранённая верс�
 inline-login = Нужен вход в боте
 
 help =
-    /menu | главное меню
-    /login логин пароль | вход
+    /start | главное меню
     /schedule [дата] | расписание
-    /language | язык
-    /notify_on, /notify_off | уведомления
-    /my_id | Telegram ID
+    /login логин пароль | вход
     /logout | выход и удаление данных
+    /help | помощь
+
+    Язык и утренние уведомления можно изменить в настройках.
 language-prompt = Выберите язык / Choose a language
 language-saved = Язык интерфейса - русский.
 
 cmd-schedule = Расписание, можно с датой: /schedule 05.11
 cmd-login = Вход: /login логин пароль
-cmd-language = Язык интерфейса
-cmd-notify-on = Включить утреннюю рассылку
-cmd-notify-off = Выключить утреннюю рассылку
 cmd-logout = Выход и удаление данных
-cmd-my-id = Telegram ID
 cmd-start = Главное меню
 cmd-stats = Статистика
 cmd-announce = Рассылка всем
@@ -136,7 +132,6 @@ day-5 = Пт
 day-6 = Сб
 day-7 = Вс
 
-cmd-menu = Открыть главное меню
 cmd-help = Помощь по командам
 
 welcome = Для доступа к расписанию войдите в аккаунт колледжа.
@@ -148,7 +143,6 @@ menu-button = Главное меню
 language-button = Язык
 help-button = Помощь
 settings = Настройки
-schedule-button = Расписание
 tomorrow = Завтра
 teacher = Преподаватель
 notify-enabled = ✅ Уведомления включены

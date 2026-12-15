@@ -8,16 +8,11 @@ use std::{
 
 pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
     let mut list = vec![
-        ("menu", tr!(CMD_MENU)),
-        ("help", tr!(CMD_HELP)),
+        ("start", tr!(CMD_START)),
         ("schedule", tr!(CMD_SCHEDULE)),
         ("login", tr!(CMD_LOGIN)),
-        ("language", tr!(CMD_LANGUAGE)),
-        ("notify_on", tr!(CMD_NOTIFY_ON)),
-        ("notify_off", tr!(CMD_NOTIFY_OFF)),
         ("logout", tr!(CMD_LOGOUT)),
-        ("my_id", tr!(CMD_MY_ID)),
-        ("start", tr!(CMD_START)),
+        ("help", tr!(CMD_HELP)),
     ];
     if owner {
         list.extend([("stats", tr!(CMD_STATS)), ("announce", tr!(CMD_ANNOUNCE))]);

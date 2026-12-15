@@ -32,23 +32,19 @@ stale-schedule = Website unavailable. Showing a saved copy.
 inline-login = Sign in to the bot
 
 help =
-    /menu | main menu
-    /login username password | sign in
+    /start | main menu
     /schedule [date] | schedule
-    /language | language
-    /notify_on, /notify_off | alerts
-    /my_id | Telegram ID
+    /login username password | sign in
     /logout | sign out and delete data
+    /help | help
+
+    Change your language and morning notifications in Settings.
 language-prompt = Choose a language / Выберите язык
 language-saved = Interface language set to English.
 
 cmd-schedule = Schedule, optionally with a date, e.g. /schedule 05.11
 cmd-login = Sign in with /login username password
-cmd-language = Interface language
-cmd-notify-on = Turn on morning notifications
-cmd-notify-off = Turn off morning notifications
 cmd-logout = Sign out and delete data
-cmd-my-id = Telegram ID
 cmd-start = Main menu
 cmd-stats = Statistics
 cmd-announce = Broadcast a message
@@ -134,7 +130,6 @@ day-5 = Fri
 day-6 = Sat
 day-7 = Sun
 
-cmd-menu = Open the main menu
 cmd-help = Command help
 
 welcome = Sign in with your college account to view your schedule.
@@ -146,7 +141,6 @@ menu-button = Main menu
 language-button = Language
 help-button = Help
 settings = Settings
-schedule-button = Schedule
 tomorrow = Tomorrow
 teacher = Teacher
 notify-enabled = ✅ Notifications on

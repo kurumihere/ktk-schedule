@@ -64,7 +64,6 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
         }
         text.push('\n');
         text.push_str(notifications(a.notify));
-        rows.push(vec![button(tr!(SCHEDULE_BUTTON), "menu:schedule")]);
         rows.push(vec![
             button(tr!(TODAY), "menu:today"),
             button(tr!(TOMORROW), "menu:tomorrow"),

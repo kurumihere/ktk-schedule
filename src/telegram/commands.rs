@@ -139,6 +139,14 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 _ => "menu:home",
             };
             menu::open(app, id, None, action).await?;
+            // Previously customized menus override the global command list across releases.
+            if cmd == "/start"
+                && id != app.config.owner_id
+                && let Some(lang) = app.storage.language(id).await?
+                && let Err(error) = set_menu(app, chat_scope(id), false, Some(lang)).await
+            {
+                tracing::warn!(%error, "could not refresh the chat command menu");
+            }
         }
         "/my_id" => {
             app.send(
