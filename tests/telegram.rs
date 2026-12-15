@@ -1179,6 +1179,16 @@ async fn change_alerts_are_opt_in_and_ignore_outages_and_repeated_checks() {
             .to_string()
             .contains("menu:alerts:off")
     );
+    handle_callback(app.clone(), callback(42, 100, "menu:home"))
+        .await
+        .unwrap();
+    let home = last_edit(&server).await;
+    let status = home["text"].as_str().unwrap();
+    assert!(status.contains("Утреннее расписание выключено"), "{status}");
+    assert!(
+        status.contains("✅ Уведомления об изменениях включены"),
+        "{status}"
+    );
     assert!(!app.storage.account(42).await.unwrap().unwrap().notify);
     app.check_changes(42, date()).await.unwrap();
     college.offline.store(true, Ordering::SeqCst);

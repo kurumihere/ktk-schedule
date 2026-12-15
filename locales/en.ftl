@@ -184,6 +184,7 @@ notify-saved = Your schedule will arrive at { $time }.
 notify-format = Use HH:MM, for example /notify_on 07:30
 notify-enabled = ✅ Morning schedule on
 notify-disabled = Morning schedule off
+alerts-active = ✅ Schedule change alerts on
 alerts-on = ✅ Schedule alerts on
 alerts-off = Schedule alerts off
 alerts-info = Check today’s and tomorrow’s classes every 15 minutes. The first check is silent.

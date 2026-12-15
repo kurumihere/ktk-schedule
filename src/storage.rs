@@ -29,6 +29,14 @@ pub struct Account {
     pub notify_minute: Option<i64>,
 }
 
+#[derive(sqlx::FromRow)]
+pub(crate) struct MenuAccount {
+    #[sqlx(flatten)]
+    pub account: Account,
+    pub signed_in: bool,
+    pub alerts: bool,
+}
+
 impl Account {
     pub fn notification_time(&self, default: NaiveTime) -> NaiveTime {
         self.notify_minute
@@ -118,6 +126,17 @@ impl Storage {
             .cipher
             .decrypt_cache(&serde_json::to_string(&context)?, data)?;
         Ok(serde_json::from_str(&plain)?)
+    }
+
+    pub(crate) async fn menu_account(&self, id: i64) -> Result<Option<MenuAccount>> {
+        Ok(sqlx::query_as(
+            "SELECT a.*, s.user_id IS NOT NULL AS signed_in, c.user_id IS NOT NULL AS alerts
+             FROM accounts a LEFT JOIN sessions s USING(user_id)
+             LEFT JOIN schedule_alerts c USING(user_id) WHERE a.user_id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     pub async fn account(&self, id: i64) -> Result<Option<Account>> {

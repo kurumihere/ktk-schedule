@@ -49,12 +49,11 @@ fn settings(a: &Account) -> Keyboard {
 }
 
 pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Result<()> {
-    let account = app.storage.account(id).await?;
+    let account = app.storage.menu_account(id).await?;
     let mut text = String::new();
     let mut rows = Vec::new();
-    if let Some(a) = account.as_ref()
-        && app.storage.has_session(id).await?
-    {
+    if let Some(state) = account.as_ref().filter(|state| state.signed_in) {
+        let a = &state.account;
         if a.teacher_hash.is_empty() {
             text.push_str(&format!(
                 "{} | {}",
@@ -71,6 +70,10 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
                 " | {}",
                 a.notification_time(app.config.notify_time).format("%H:%M")
             ));
+        }
+        if state.alerts {
+            text.push('\n');
+            text.push_str(tr!(ALERTS_ACTIVE));
         }
         rows.push(vec![
             button(tr!(TODAY), "menu:today"),
