@@ -77,19 +77,13 @@ fn changes(old: &Snapshot, new: &Snapshot) -> Option<String> {
                 continue;
             }
             if text.is_empty() {
-                text.push_str(tr!(ALERTS_TITLE));
+                text.push_str("Изменения в расписании");
             }
-            write!(
-                text,
-                "\n\n{} | {}",
-                date.format("%d.%m.%Y"),
-                tr!(PAIR, pair = pair)
-            )
-            .unwrap();
-            for (label, items) in [(tr!(ALERTS_BEFORE), before), (tr!(ALERTS_AFTER), after)] {
+            write!(text, "\n\n{} | {pair} пара", date.format("%d.%m.%Y")).unwrap();
+            for (label, items) in [("Было", before), ("Стало", after)] {
                 let value = items
                     .map(|v| v.join(" / "))
-                    .unwrap_or_else(|| tr!(ALERTS_NONE).into());
+                    .unwrap_or_else(|| "Нет занятия".into());
                 write!(text, "\n{label}: {value}").unwrap();
             }
         }
@@ -162,8 +156,7 @@ impl App {
         if new == old {
             return Ok(());
         }
-        let lang = self.storage.notification_language(id).await?;
-        if let Some(message) = lang.sync_scope(|| changes(&old, &new)) {
+        if let Some(message) = changes(&old, &new) {
             self.send(id, &message).await?;
         }
         self.storage.save_alert_snapshot(id, &new).await

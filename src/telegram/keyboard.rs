@@ -18,17 +18,17 @@ pub fn schedule_keyboard(
     let can_move = |delta| shift(view.date, delta).is_ok_and(|date| within_reach(date, today));
     let mut rows = vec![
         vec![
-            button(tr!(PREV_WEEK), "schedule:week:prev"),
+            button("<- неделя", "schedule:week:prev"),
             button(render::week_label(view.week()), "schedule:week:select"),
-            button(tr!(NEXT_WEEK), "schedule:week:next"),
+            button("неделя ->", "schedule:week:next"),
         ],
         vec![
-            button(if can_move(-1) { "⬅️" } else { "·" }, "schedule:prev"),
+            button(if can_move(-1) { "<-" } else { "·" }, "schedule:prev"),
             button(
                 if selected_today {
-                    tr!(REFRESH)
+                    crate::messages::REFRESH
                 } else {
-                    tr!(TODAY)
+                    crate::messages::TODAY
                 },
                 if selected_today {
                     "schedule:refresh"
@@ -36,40 +36,49 @@ pub fn schedule_keyboard(
                     "schedule:today"
                 },
             ),
-            button(if can_move(1) { "➡️" } else { "·" }, "schedule:next"),
+            button(if can_move(1) { "->" } else { "·" }, "schedule:next"),
         ],
     ];
     if view.group.is_some() {
         rows.push(vec![
             button(
                 if teacher {
-                    tr!(MY_SCHEDULE)
+                    "Своё расписание"
                 } else {
-                    tr!(MY_GROUP)
+                    "Своя группа"
                 },
                 "schedule:my",
             ),
-            button(tr!(OTHER_GROUP), "schedule:group:select"),
+            button(crate::messages::OTHER_GROUP, "schedule:group:select"),
         ]);
     } else {
-        rows.push(vec![button(tr!(GROUP_SCHEDULE), "schedule:group:select")]);
+        rows.push(vec![button("Расписание группы", "schedule:group:select")]);
     }
     if !teacher {
         rows.push(vec![
             button(
-                selected(!view.show_all && view.subgroup == "left", tr!(SUB_ONE)),
+                selected(
+                    !view.show_all && view.subgroup == "left",
+                    crate::messages::SUB_ONE,
+                ),
                 "schedule:subgroup:left",
             ),
             button(
-                selected(!view.show_all && view.subgroup == "right", tr!(SUB_TWO)),
+                selected(
+                    !view.show_all && view.subgroup == "right",
+                    crate::messages::SUB_TWO,
+                ),
                 "schedule:subgroup:right",
             ),
-            button(selected(view.show_all, tr!(BOTH)), "schedule:subgroup:all"),
+            button(
+                selected(view.show_all, crate::messages::BOTH),
+                "schedule:subgroup:all",
+            ),
         ]);
     }
     if files > 0 {
         rows.push(vec![button(
-            tr!(DOWNLOAD, files = files),
+            format!("Скачать файлы ({files})"),
             "schedule:download",
         )]);
     }
@@ -86,16 +95,16 @@ pub fn schedule_keyboard(
         let label = selected(date == view.date, render::short_day(date));
         rows.push(vec![button(label, format!("schedule:day:{date}"))]);
     }
-    rows.push(vec![button(tr!(MENU_BUTTON), "menu:home")]);
+    rows.push(vec![button(crate::messages::MENU_BUTTON, "menu:home")]);
     Keyboard::new(rows)
 }
 
 pub fn week_keyboard(view: &View, tz: Tz) -> Result<Keyboard> {
     let center = shift(view.week(), i64::from(view.week_offset) * 7)?;
     let mut rows = vec![vec![
-        button("⬅️", "schedule:week:page:-1"),
-        button(tr!(BACK), "schedule:back"),
-        button("➡️", "schedule:week:page:1"),
+        button("<-", "schedule:week:page:-1"),
+        button(crate::messages::BACK, "schedule:back"),
+        button("->", "schedule:week:page:1"),
     ]];
     for delta in -2..=2 {
         let date = shift(center, delta * 7)?;
@@ -104,6 +113,6 @@ pub fn week_keyboard(view: &View, tz: Tz) -> Result<Keyboard> {
             format!("schedule:week:open:{}", week_millis(date, tz)?),
         )]);
     }
-    rows.push(vec![button(tr!(CURRENT_WEEK), "schedule:week:today")]);
+    rows.push(vec![button("Текущая неделя", "schedule:week:today")]);
     Ok(Keyboard::new(rows))
 }

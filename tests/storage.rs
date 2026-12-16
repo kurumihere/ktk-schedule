@@ -551,74 +551,20 @@ async fn only_telegram_accounts_are_counted_and_contacted() {
 }
 
 #[tokio::test]
-async fn language_survives_restart_and_account_replacement() {
-    use ktk_schedule::i18n::Language;
+async fn removing_language_preferences_preserves_subscriptions() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("languages.db");
-    let store = Storage::open(path.to_str().unwrap(), cipher())
-        .await
-        .unwrap();
-    store.set_language(42, Language::En).await.unwrap();
-    store.close().await;
-    let store = Storage::open(path.to_str().unwrap(), cipher())
-        .await
-        .unwrap();
-    assert_eq!(store.language(42).await.unwrap(), Some(Language::En));
-    assert_eq!(store.language(43).await.unwrap(), None);
-    store
-        .save_account(&account(42), &session("A"))
-        .await
-        .unwrap();
-    store
-        .save_account(&account(42), &session("B"))
-        .await
-        .unwrap();
-    assert_eq!(store.language(42).await.unwrap(), Some(Language::En));
-    store.delete_account(42).await.unwrap();
-    assert_eq!(store.language(42).await.unwrap(), None);
-}
-
-#[tokio::test]
-async fn new_accounts_use_the_current_language_and_relogin_preserves_it() {
-    use ktk_schedule::i18n::Language;
-    let store = Storage::open(":memory:", cipher()).await.unwrap();
-    store
-        .save_account(&account(42), &session("A"))
-        .await
-        .unwrap();
-    assert_eq!(store.notification_language(42).await.unwrap(), Language::Ru);
-    Language::En
-        .scope(store.save_account(&account(43), &session("B")))
-        .await
-        .unwrap();
-    store
-        .save_account(&account(43), &session("C"))
-        .await
-        .unwrap();
-    assert_eq!(store.notification_language(43).await.unwrap(), Language::En);
-}
-
-#[tokio::test]
-async fn migrated_subscriptions_keep_english_and_respect_telegram_and_manual_preferences() {
-    use ktk_schedule::i18n::Language;
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("v5.db");
-    let pool = database_at(&path, 5).await;
+    let path = dir.path().join("v8.db");
+    let pool = database_at(&path, 8).await;
     sqlx::query("INSERT INTO accounts(user_id, group_id, personal_subgroup, subgroup, notify) VALUES (42,269,'left','left',1)").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO languages VALUES (42, 'en')")
+        .execute(&pool)
+        .await
+        .unwrap();
     pool.close().await;
     let store = Storage::open(path.to_str().unwrap(), cipher())
         .await
         .unwrap();
     assert!(store.account(42).await.unwrap().unwrap().notify);
-    assert_eq!(store.notification_language(42).await.unwrap(), Language::En);
-    Language::Ru
-        .scope(store.set_notify(42, true))
-        .await
-        .unwrap();
-    assert_eq!(store.notification_language(42).await.unwrap(), Language::Ru);
-    assert_eq!(store.language(42).await.unwrap(), None);
-    store.set_language(42, Language::En).await.unwrap();
-    assert_eq!(store.notification_language(42).await.unwrap(), Language::En);
 }
 
 #[tokio::test]

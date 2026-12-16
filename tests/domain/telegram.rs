@@ -2,7 +2,6 @@ use super::*;
 
 #[test]
 fn keyboard_keeps_labels_order_and_callback_data() {
-    Language::Ru.sync_scope(|| {
     let days: Vec<ScheduleDay> = serde_json::from_value(json!([
         {"Date":"2026-09-01","Subjects":[{"Discipline":"Math","Pair":1}]},
         {"Date":"2026-09-02"}
@@ -21,9 +20,9 @@ fn keyboard_keeps_labels_order_and_callback_data() {
     assert_eq!(
         keyboard["inline_keyboard"][0],
         json!([
-            {"text":"⬅️ неделя","callback_data":"schedule:week:prev"},
+            {"text":"<- неделя","callback_data":"schedule:week:prev"},
             {"text":"Неделя 1 (с 31 августа по 05 сентября)","callback_data":"schedule:week:select"},
-            {"text":"неделя ➡️","callback_data":"schedule:week:next"}
+            {"text":"неделя ->","callback_data":"schedule:week:next"}
         ])
     );
     assert_eq!(
@@ -36,14 +35,16 @@ fn keyboard_keeps_labels_order_and_callback_data() {
         "Скачать файлы (2)"
     );
     assert_eq!(keyboard["inline_keyboard"][5][0]["text"], "✅ Вт 01.09");
-    assert_eq!(keyboard["inline_keyboard"][5][0]["callback_data"], "schedule:day:2026-09-01");
+    assert_eq!(
+        keyboard["inline_keyboard"][5][0]["callback_data"],
+        "schedule:day:2026-09-01"
+    );
     assert_eq!(keyboard["inline_keyboard"].as_array().unwrap().len(), 7);
     for row in keyboard["inline_keyboard"].as_array().unwrap() {
         for button in row.as_array().unwrap() {
             assert!(button["callback_data"].as_str().unwrap().len() <= 64);
         }
     }
-    });
 }
 
 #[test]
@@ -130,104 +131,100 @@ fn inline_queries_name_a_group_subgroup_and_date() {
 
 #[test]
 fn bot_texts_stay_short_neutral_and_free_of_promotion() {
-    Language::Ru.sync_scope(|| {
-        let account = account();
-        let texts = [
-            ktk_schedule::tr!(HELP).to_owned(),
-            ktk_schedule::tr!(LOGIN_FIRST).to_owned(),
-            ktk_schedule::tr!(LOGIN_AGAIN).to_owned(),
-            ktk_schedule::tr!(LOGIN_USAGE).to_owned(),
-            ktk_schedule::tr!(LOGIN_CANCELLED).to_owned(),
-            ktk_schedule::tr!(LOGIN_REJECTED).to_owned(),
-            ktk_schedule::tr!(SITE_DOWN).to_owned(),
-            ktk_schedule::tr!(TOO_MANY_LOGINS).to_owned(),
-            ktk_schedule::tr!(HELP_NOTIFICATIONS).to_owned(),
-            ktk_schedule::tr!(LOGGED_OUT).to_owned(),
-            ktk_schedule::tr!(PRIVATE_ONLY).to_owned(),
-            ktk_schedule::tr!(FOREIGN_BUTTONS).to_owned(),
-            ktk_schedule::tr!(STALE_MESSAGE).to_owned(),
-            ktk_schedule::tr!(REQUEST_FAILED).to_owned(),
-            ktk_schedule::tr!(SCHEDULE_FAILED).to_owned(),
-            ktk_schedule::tr!(TIMEOUT).to_owned(),
-            ktk_schedule::tr!(DATE_FORMAT).to_owned(),
-            ktk_schedule::tr!(NOTIFY_SAVED, time = "07:30"),
-            ktk_schedule::tr!(NOTIFY_OFF).to_owned(),
-            ktk_schedule::tr!(GROUP_PROMPT).to_owned(),
-            ktk_schedule::tr!(GROUP_FORMAT).to_owned(),
-            ktk_schedule::tr!(UNKNOWN_COMMAND).to_owned(),
-            ktk_schedule::tr!(NO_ACCESS).to_owned(),
-            ktk_schedule::tr!(ANNOUNCE_HINT).to_owned(),
-            ktk_schedule::tr!(ANNOUNCE_USAGE).to_owned(),
-            ktk_schedule::tr!(NO_RECIPIENTS).to_owned(),
-            ktk_schedule::tr!(NO_FILES).to_owned(),
-            ktk_schedule::tr!(FILES_OFFLINE).to_owned(),
-            ktk_schedule::tr!(NO_PAIRS_THIS_WEEK).to_owned(),
-            ktk_schedule::tr!(STALE_SCHEDULE).to_owned(),
-            render::signed_in(&account),
-            render::announce_done(3, 1),
-            render::file_failed("task.pdf"),
-            render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap(), false),
-            ktk_schedule::tr!(INLINE_LOGIN).to_owned(),
-            render::shared_header(269, &View::own(&account, date())),
-            render::inline_day(date(), true),
-        ];
-        let texts: Vec<String> = texts
-            .into_iter()
-            .chain(
-                render::commands(true)
-                    .iter()
-                    .map(|(_, description)| description.to_string()),
-            )
-            .collect();
-        for text in &texts {
-            let lower = format!(" {} ", text.to_lowercase());
-            for word in [
-                "привет",
-                "доброе утро",
-                "пожалуйста",
-                "напиши",
-                "попробуй",
-                "введите",
-                "используй",
-                "рекоменд",
-                "совет",
-                " ты ",
-                " вы ",
-                " ваш",
-                " твой",
-                "💡",
-                "👉",
-            ] {
-                assert!(!lower.contains(word), "{text:?} contains {word:?}");
-            }
-            assert!(text.chars().count() <= 220, "too long: {text}");
+    let account = account();
+    let texts = [
+        ktk_schedule::messages::HELP.to_owned(),
+        ktk_schedule::messages::LOGIN_FIRST.to_owned(),
+        ktk_schedule::messages::LOGIN_AGAIN.to_owned(),
+        ktk_schedule::messages::LOGIN_USAGE.to_owned(),
+        ktk_schedule::messages::LOGIN_CANCELLED.to_owned(),
+        ktk_schedule::messages::LOGIN_REJECTED.to_owned(),
+        ktk_schedule::messages::SITE_DOWN.to_owned(),
+        ktk_schedule::messages::TOO_MANY_LOGINS.to_owned(),
+        ktk_schedule::messages::HELP_NOTIFICATIONS.to_owned(),
+        ktk_schedule::messages::LOGGED_OUT.to_owned(),
+        ktk_schedule::messages::PRIVATE_ONLY.to_owned(),
+        ktk_schedule::messages::FOREIGN_BUTTONS.to_owned(),
+        ktk_schedule::messages::STALE_MESSAGE.to_owned(),
+        ktk_schedule::messages::REQUEST_FAILED.to_owned(),
+        ktk_schedule::messages::SCHEDULE_FAILED.to_owned(),
+        ktk_schedule::messages::TIMEOUT.to_owned(),
+        ktk_schedule::messages::DATE_FORMAT.to_owned(),
+        ktk_schedule::messages::notify_saved("07:30"),
+        ktk_schedule::messages::NOTIFY_OFF.to_owned(),
+        ktk_schedule::messages::GROUP_PROMPT.to_owned(),
+        ktk_schedule::messages::GROUP_FORMAT.to_owned(),
+        ktk_schedule::messages::UNKNOWN_COMMAND.to_owned(),
+        ktk_schedule::messages::NO_ACCESS.to_owned(),
+        ktk_schedule::messages::ANNOUNCE_HINT.to_owned(),
+        ktk_schedule::messages::ANNOUNCE_USAGE.to_owned(),
+        ktk_schedule::messages::NO_RECIPIENTS.to_owned(),
+        ktk_schedule::messages::NO_FILES.to_owned(),
+        ktk_schedule::messages::FILES_OFFLINE.to_owned(),
+        ktk_schedule::messages::NO_PAIRS_THIS_WEEK.to_owned(),
+        ktk_schedule::messages::STALE_SCHEDULE.to_owned(),
+        render::signed_in(&account),
+        render::announce_done(3, 1),
+        render::file_failed("task.pdf"),
+        render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap(), false),
+        ktk_schedule::messages::INLINE_LOGIN.to_owned(),
+        render::shared_header(269, &View::own(&account, date())),
+        render::inline_day(date(), true),
+    ];
+    let texts: Vec<String> = texts
+        .into_iter()
+        .chain(
+            render::commands(true)
+                .iter()
+                .map(|(_, description)| description.to_string()),
+        )
+        .collect();
+    for text in &texts {
+        let lower = format!(" {} ", text.to_lowercase());
+        for word in [
+            "привет",
+            "доброе утро",
+            "пожалуйста",
+            "напиши",
+            "попробуй",
+            "введите",
+            "используй",
+            "рекоменд",
+            "совет",
+            " ты ",
+            " вы ",
+            " ваш",
+            " твой",
+            "💡",
+            "👉",
+        ] {
+            assert!(!lower.contains(word), "{text:?} contains {word:?}");
         }
-    });
+        assert!(text.chars().count() <= 220, "too long: {text}");
+    }
 }
 
 #[test]
 fn sunday_without_classes_is_a_day_off() {
-    Language::Ru.sync_scope(|| {
-        let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
-        assert!(render::no_pairs(sunday, true).ends_with("Сегодня выходной."));
-        assert!(render::no_pairs(sunday, false).ends_with("Пар нет, выходной."));
-        let keyboard = serde_json::to_value(bot::schedule_keyboard(
-            &[],
-            &View::own(&account(), sunday),
-            sunday,
-            TZ,
-            0,
-            false,
-            true,
-        ))
-        .unwrap();
-        assert_eq!(
-            keyboard["inline_keyboard"][1],
-            json!([
-                {"text":"⬅️","callback_data":"schedule:prev"},
-                {"text":"Обновить","callback_data":"schedule:refresh"},
-                {"text":"➡️","callback_data":"schedule:next"}
-            ])
-        );
-    });
+    let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+    assert!(render::no_pairs(sunday, true).ends_with("Сегодня выходной."));
+    assert!(render::no_pairs(sunday, false).ends_with("Пар нет, выходной."));
+    let keyboard = serde_json::to_value(bot::schedule_keyboard(
+        &[],
+        &View::own(&account(), sunday),
+        sunday,
+        TZ,
+        0,
+        false,
+        true,
+    ))
+    .unwrap();
+    assert_eq!(
+        keyboard["inline_keyboard"][1],
+        json!([
+            {"text":"<-","callback_data":"schedule:prev"},
+            {"text":"Обновить","callback_data":"schedule:refresh"},
+            {"text":"->","callback_data":"schedule:next"}
+        ])
+    );
 }

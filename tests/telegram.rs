@@ -63,16 +63,7 @@ async fn private_command_menu_shows_core_commands_and_owner_tools() {
     assert_eq!(everyone, ["start", "schedule", "login", "logout", "help"]);
     assert!(calls[0]["language_code"].is_null());
     assert_eq!(calls[0]["commands"][0]["description"], "Главное меню");
-    for (code, description) in [("ru", "Главное меню"), ("en", "Main menu")] {
-        let localized = calls
-            .iter()
-            .find(|call| {
-                call["language_code"] == code && call["scope"]["type"] == "all_private_chats"
-            })
-            .unwrap();
-        assert_eq!(names(localized), everyone);
-        assert_eq!(localized["commands"][0]["description"], description);
-    }
+    assert_eq!(calls.len(), 2);
     let owner = calls
         .iter()
         .find(|call| call["scope"]["type"] == "chat" && call["language_code"].is_null())
@@ -86,14 +77,10 @@ async fn private_command_menu_shows_core_commands_and_owner_tools() {
 }
 
 #[tokio::test]
-async fn start_refreshes_the_custom_menu_and_today_opens_the_schedule() {
+async fn start_clears_the_legacy_chat_menu_and_today_opens_the_schedule() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
-    app.storage
-        .set_language(42, ktk_schedule::i18n::Language::En)
-        .await
-        .unwrap();
     app.sign_in(42, "user", "password").await.unwrap();
     handle_message(app.clone(), message(42, "/start"))
         .await
@@ -103,13 +90,11 @@ async fn start_refreshes_the_custom_menu_and_today_opens_the_schedule() {
         .await
         .unwrap()
         .iter()
-        .find(|r| r.url.path().to_lowercase().ends_with("/setmycommands"))
+        .find(|r| r.url.path().to_lowercase().ends_with("/deletemycommands"))
         .unwrap()
         .body_json()
         .unwrap();
     assert_eq!(menu["scope"]["chat_id"], 42);
-    assert_eq!(menu["commands"].as_array().unwrap().len(), 5);
-    assert_eq!(menu["commands"][0]["description"], "Main menu");
     handle_callback(app.clone(), callback(42, 100, "menu:today"))
         .await
         .unwrap();
@@ -378,7 +363,7 @@ async fn login_in_a_group_does_not_send_credentials_to_workspace() {
     assert!(college.server.received_requests().await.unwrap().is_empty());
     let requests = server.received_requests().await.unwrap();
     let response: Value = requests[0].body_json().unwrap();
-    assert_eq!(response["text"], ktk_schedule::tr!(PRIVATE_ONLY));
+    assert_eq!(response["text"], ktk_schedule::messages::PRIVATE_ONLY);
 }
 
 #[tokio::test]
@@ -392,9 +377,9 @@ async fn start_opens_the_guest_menu_and_commands_for_other_bots_are_ignored() {
     handle_message(app, message(42, "/start@different_bot"))
         .await
         .unwrap();
-    let requests = server.received_requests().await.unwrap();
-    assert_eq!(requests.len(), 1);
-    let response: Value = requests[0].body_json().unwrap();
+    let messages = sent_messages(&server).await;
+    assert_eq!(messages.len(), 1);
+    let response = &messages[0];
     assert!(
         response["text"]
             .as_str()
@@ -433,7 +418,7 @@ async fn login_stops_if_the_credential_message_cannot_be_deleted() {
         .unwrap()
         .body_json()
         .unwrap();
-    assert_eq!(response["text"], ktk_schedule::tr!(LOGIN_CANCELLED));
+    assert_eq!(response["text"], ktk_schedule::messages::LOGIN_CANCELLED);
     assert!(
         !response["text"]
             .as_str()
@@ -536,7 +521,7 @@ async fn offline_schedule_keeps_hall_names_and_lesson_times() {
         })
         .collect();
     assert_eq!(texts.len(), 2);
-    assert!(texts[1].starts_with(ktk_schedule::tr!(STALE_SCHEDULE)));
+    assert!(texts[1].starts_with(ktk_schedule::messages::STALE_SCHEDULE));
     for text in &texts {
         assert!(text.contains("18А"), "{text}");
         assert!(text.contains("08:00 - 09:30"), "{text}");
@@ -823,39 +808,23 @@ async fn sent_messages(server: &wiremock::MockServer) -> Vec<Value> {
 }
 
 #[tokio::test]
-async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
-    use ktk_schedule::i18n::Language;
+async fn english_telegram_clients_receive_russian_messages() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
-    let mut request = message(42, "/language");
+    let mut request = message(42, "/start");
     request.from.as_mut().unwrap().language_code = Some("en-GB".into());
     handle_message(app.clone(), request).await.unwrap();
     let sent = sent_messages(&server).await;
-    assert!(
-        sent[0]["text"]
-            .as_str()
-            .unwrap()
-            .starts_with("Choose a language")
-    );
-    let buttons = &sent[0]["reply_markup"]["inline_keyboard"][0];
-    assert_eq!(buttons[0]["callback_data"], "language:ru");
-    assert_eq!(buttons[1]["callback_data"], "language:en");
-    handle_callback(app.clone(), callback(43, 100, "language:en"))
-        .await
-        .unwrap();
-    assert_eq!(app.storage.language(42).await.unwrap(), None);
-    handle_callback(app.clone(), callback(42, 100, "language:en"))
-        .await
-        .unwrap();
-    assert_eq!(app.storage.language(42).await.unwrap(), Some(Language::En));
+    assert!(!sent[0].to_string().contains("language"));
+    assert!(sent[0]["text"].as_str().unwrap().starts_with("Для доступа"));
     assert!(app.storage.account(42).await.unwrap().is_none());
     handle_message(app.clone(), message(42, "/schedule"))
         .await
         .unwrap();
     assert_eq!(
         sent_messages(&server).await.last().unwrap()["text"],
-        "Sign in with /login username password"
+        "Нужен вход: /login логин пароль"
     );
     app.sign_in(42, "user", "password").await.unwrap();
     handle_message(app.clone(), message(42, "/schedule 01.09.2026"))
@@ -873,11 +842,11 @@ async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
         schedule["text"]
             .as_str()
             .unwrap()
-            .contains("Class 1 [90 min] | Personal")
+            .contains("1 пара [90 мин] | Personal")
     );
     assert_eq!(
         schedule["reply_markup"]["inline_keyboard"][0][1]["text"],
-        "Week 1 (31 August - 05 September)"
+        "Неделя 1 (с 31 августа по 05 сентября)"
     );
     handle_inline(app.clone(), inline(42, "270 1 01.09.2026"))
         .await
@@ -885,13 +854,13 @@ async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
     let answer = inline_answer(&server).await;
     assert_eq!(
         answer["results"][1]["description"],
-        "Group 270 | Subgroup 1"
+        "Группа 270 | 1 подгруппа"
     );
     assert!(
         answer["results"][1]["title"]
             .as_str()
             .unwrap()
-            .ends_with("Tue 01.09")
+            .ends_with("Вт 01.09")
     );
     handle_message(app.clone(), message(42, "/logout"))
         .await
@@ -899,22 +868,18 @@ async fn language_buttons_work_before_login_and_logout_clears_the_choice() {
     handle_callback(app.clone(), callback(42, 100, "menu:confirm_logout"))
         .await
         .unwrap();
-    assert_eq!(app.storage.language(42).await.unwrap(), None);
     assert_eq!(
         last_edit(&server).await["text"],
-        "Signed out. Your data has been deleted."
+        "Выход выполнен, данные удалены."
     );
 }
 
 #[tokio::test]
-async fn manual_language_overrides_telegram_and_notifications_use_the_saved_choice() {
+async fn notifications_and_home_are_in_russian() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
     app.sign_in(42, "user", "password").await.unwrap();
-    handle_message(app.clone(), message(42, "/language en"))
-        .await
-        .unwrap();
     handle_message(app.clone(), message(42, "/notify_on"))
         .await
         .unwrap();
@@ -923,11 +888,8 @@ async fn manual_language_overrides_telegram_and_notifications_use_the_saved_choi
         sent_messages(&server).await.last().unwrap()["text"]
             .as_str()
             .unwrap()
-            .contains("Grade: 5")
+            .contains("Оценка: 5")
     );
-    handle_message(app.clone(), message(42, "/language ru"))
-        .await
-        .unwrap();
     let mut start = message(42, "/start");
     start.from.as_mut().unwrap().language_code = Some("en".into());
     handle_message(app, start).await.unwrap();
@@ -1040,10 +1002,6 @@ async fn russian_guest_can_open_login_and_inline_help_without_an_account() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
-    app.storage
-        .set_language(42, ktk_schedule::i18n::Language::Ru)
-        .await
-        .unwrap();
     handle_message(app.clone(), message(42, "/start login"))
         .await
         .unwrap();
@@ -1166,10 +1124,6 @@ async fn change_alerts_are_opt_in_and_ignore_outages_and_repeated_checks() {
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
     app.sign_in(42, "user", "password").await.unwrap();
-    app.storage
-        .set_language(42, ktk_schedule::i18n::Language::Ru)
-        .await
-        .unwrap();
     assert!(!app.storage.alerts_enabled(42).await.unwrap());
     handle_callback(app.clone(), callback(42, 100, "menu:alerts:on"))
         .await
@@ -1224,10 +1178,6 @@ async fn change_alerts_survive_restart_and_report_moves_without_fetching_homewor
     let db = tmp.path().join("alerts.sqlite3");
     let app = digital_app(&digital, &server, db.to_str().unwrap()).await;
     app.sign_in(42, "user", "password").await.unwrap();
-    app.storage
-        .set_language(42, ktk_schedule::i18n::Language::En)
-        .await
-        .unwrap();
     app.storage.set_alerts(42, true).await.unwrap();
     let before = digital
         .requests_to(DEFAULT_DIGITAL_STUDENT_HOMEWORK)
@@ -1251,14 +1201,14 @@ async fn change_alerts_survive_restart_and_report_moves_without_fetching_homewor
     assert_eq!(messages.len(), 1);
     let text = messages[0]["text"].as_str().unwrap();
     for part in [
-        "Schedule changes",
-        "Class 1",
-        "Class 2",
+        "Изменения в расписании",
+        "1 пара",
+        "2 пара",
         "402",
         "Smith",
         "18А",
-        "Before: No class",
-        "Now: No class",
+        "Было: Нет занятия",
+        "Стало: Нет занятия",
     ] {
         assert!(text.contains(part), "{part} missing in {text}");
     }
@@ -1279,10 +1229,6 @@ async fn change_alerts_check_next_week_and_reset_after_a_subgroup_change() {
     let server = telegram_server().await;
     let app = app(&college, &server).await;
     app.sign_in(42, "user", "password").await.unwrap();
-    app.storage
-        .set_language(42, ktk_schedule::i18n::Language::Ru)
-        .await
-        .unwrap();
     app.storage.set_alerts(42, true).await.unwrap();
     let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
     app.check_changes(42, sunday).await.unwrap();

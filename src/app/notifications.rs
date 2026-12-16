@@ -26,18 +26,13 @@ impl App {
                 return Ok(());
             }
         }
-        let language = self.storage.notification_language(id).await?;
-        language.scope(self.notify_localized(&account, today)).await
-    }
-
-    async fn notify_localized(&self, account: &Account, today: NaiveDate) -> Result<()> {
-        let id = account.id;
+        let account = &account;
         let view = View::own(account, today);
         let loaded = match self.load(account, &view, false).await {
             Ok(loaded) => loaded,
             // Subsequent runs exclude accounts without a session.
             Err(error) if login_required(&error) => {
-                self.send(id, tr!(LOGIN_AGAIN)).await?;
+                self.send(id, crate::messages::LOGIN_AGAIN).await?;
                 return self.storage.mark_notified(id, &today.to_string()).await;
             }
             Err(error) => return Err(error),

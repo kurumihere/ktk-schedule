@@ -67,11 +67,6 @@ enum Inline {
 
 /// Only group schedules can be shared in inline mode.
 pub async fn handle_inline(app: Arc<App>, query: InlineQuery) -> Result<()> {
-    let lang = language(&app, &query.from).await;
-    lang.scope(handle_localized(app, query)).await
-}
-
-async fn handle_localized(app: Arc<App>, query: InlineQuery) -> Result<()> {
     let id = query.from.id.0 as i64;
     let work = inline_inner(&app, id, &query.query);
     let outcome = tokio::select! {
@@ -79,7 +74,7 @@ async fn handle_localized(app: Arc<App>, query: InlineQuery) -> Result<()> {
         result = tokio::time::timeout(INLINE_DEADLINE, work) => result,
     };
     let login = InlineQueryResultsButton {
-        text: tr!(INLINE_LOGIN).into(),
+        text: crate::messages::INLINE_LOGIN.into(),
         kind: InlineQueryResultsButtonKind::StartParameter("login".into()),
     };
     let answer = app

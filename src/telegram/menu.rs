@@ -3,7 +3,10 @@ use super::*;
 
 pub(super) async fn stats(app: &App, id: i64, message: Option<MessageId>) -> Result<()> {
     if app.config.owner_id > 0 && id == app.config.owner_id {
-        let keyboard = Keyboard::new(vec![vec![button(tr!(REFRESH), "stats:refresh")]]);
+        let keyboard = Keyboard::new(vec![vec![button(
+            crate::messages::REFRESH,
+            "stats:refresh",
+        )]]);
         app.panel(id, message, &app.stats().await?, keyboard)
             .await?;
     }
@@ -11,39 +14,34 @@ pub(super) async fn stats(app: &App, id: i64, message: Option<MessageId>) -> Res
 }
 
 fn back(target: &str) -> Vec<Button> {
-    vec![button(tr!(BACK), target)]
+    vec![button(crate::messages::BACK, target)]
 }
 
 fn notifications(enabled: bool) -> &'static str {
     if enabled {
-        tr!(NOTIFY_ENABLED)
+        "✅ Утреннее расписание включено"
     } else {
-        tr!(NOTIFY_DISABLED)
+        "Утреннее расписание выключено"
     }
 }
 
 fn subgroup(a: &Account) -> &'static str {
     if a.show_all {
-        tr!(SUB_BOTH)
+        crate::messages::SUB_BOTH
     } else {
         subgroup_label(&a.subgroup)
     }
 }
 
 fn settings(a: &Account) -> Keyboard {
-    let mut rows = vec![vec![button(tr!(NOTIFICATIONS), "menu:notifications")]];
+    let mut rows = vec![vec![button(
+        crate::messages::NOTIFICATIONS,
+        "menu:notifications",
+    )]];
     if a.teacher_hash.is_empty() {
         rows.push(vec![button(subgroup(a), "menu:subgroup")]);
     }
-    let language = match crate::i18n::current() {
-        Language::Ru => "Русский",
-        Language::En => "English",
-    };
-    rows.push(vec![button(
-        format!("{} | {language}", tr!(LANGUAGE_BUTTON)),
-        "menu:language",
-    )]);
-    rows.push(vec![button(tr!(LOGOUT_BUTTON), "menu:logout")]);
+    rows.push(vec![button("Выйти из аккаунта", "menu:logout")]);
     rows.push(back("menu:home"));
     Keyboard::new(rows)
 }
@@ -55,13 +53,9 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
     if let Some(state) = account.as_ref().filter(|state| state.signed_in) {
         let a = &state.account;
         if a.teacher_hash.is_empty() {
-            text.push_str(&format!(
-                "{} | {}",
-                tr!(GROUP_HEADER, group = a.group_id),
-                subgroup(a)
-            ));
+            text.push_str(&format!("Группа {} | {}", a.group_id, subgroup(a)));
         } else {
-            text.push_str(tr!(TEACHER));
+            text.push_str("Преподаватель");
         }
         text.push('\n');
         text.push_str(notifications(a.notify));
@@ -73,27 +67,27 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
         }
         if state.alerts {
             text.push('\n');
-            text.push_str(tr!(ALERTS_ACTIVE));
+            text.push_str("✅ Уведомления об изменениях включены");
         }
         rows.push(vec![
-            button(tr!(TODAY), "menu:today"),
-            button(tr!(TOMORROW), "menu:tomorrow"),
+            button(crate::messages::TODAY, "menu:today"),
+            button("Завтра", "menu:tomorrow"),
         ]);
-        rows.push(vec![button(tr!(OTHER_GROUP), "menu:group")]);
+        rows.push(vec![button(crate::messages::OTHER_GROUP, "menu:group")]);
     } else {
         text.push_str(if account.is_some() {
-            tr!(LOGIN_AGAIN)
+            crate::messages::LOGIN_AGAIN
         } else {
-            tr!(WELCOME)
+            "Для доступа к расписанию войдите в аккаунт колледжа."
         });
-        rows.push(vec![button(tr!(LOGIN_BUTTON), "menu:login")]);
+        rows.push(vec![button("Войти", "menu:login")]);
     }
-    let preferences = if account.is_some() {
-        button(tr!(SETTINGS), "menu:settings")
-    } else {
-        button(tr!(LANGUAGE_BUTTON), "menu:language")
-    };
-    rows.push(vec![preferences, button(tr!(HELP_BUTTON), "menu:help")]);
+    let mut actions = Vec::new();
+    if account.is_some() {
+        actions.push(button(crate::messages::SETTINGS, "menu:settings"));
+    }
+    actions.push(button(crate::messages::HELP_BUTTON, "menu:help"));
+    rows.push(actions);
     app.panel(id, message, &text, Keyboard::new(rows)).await?;
     Ok(())
 }
@@ -116,13 +110,13 @@ pub(super) async fn open(
             app.panel(
                 id,
                 message,
-                tr!(LOGGED_OUT),
-                Keyboard::new(vec![vec![button(tr!(MENU_BUTTON), "menu:home")]]),
+                crate::messages::LOGGED_OUT,
+                Keyboard::new(vec![vec![button(
+                    crate::messages::MENU_BUTTON,
+                    "menu:home",
+                )]]),
             )
             .await?;
-            if let Err(error) = commands::reset_commands(app, id).await {
-                tracing::warn!(%error, "could not reset the chat command menu");
-            }
             return Ok(());
         }
         return home(app, id, message).await;
@@ -134,67 +128,31 @@ pub(super) async fn open(
             let bot = app.bot_username.as_str();
             (
                 format!(
-                    "{}\n\n{}\n\n{}\n\n{}\n{}",
-                    tr!(HELP_BUTTON),
-                    tr!(HELP),
-                    tr!(HELP_NOTIFICATIONS),
-                    tr!(INLINE_GUIDE, bot = bot),
-                    tr!(INLINE_EXAMPLE, bot = bot)
+                    "{}\n\n{}\n\n{}\n\nВ любом чате отправьте расписание через @{bot}.\nНапример, @{bot} 369 1 завтра покажет расписание группы 369 для первой подгруппы на завтра.",
+                    crate::messages::HELP_BUTTON,
+                    crate::messages::HELP,
+                    crate::messages::HELP_NOTIFICATIONS
                 ),
                 vec![back("menu:home")],
             )
         }
         "menu:login" => (
-            format!(
-                "{}\n\n{}\n\n{}",
-                tr!(LOGIN_GUIDE),
-                tr!(LOGIN_DETAILS),
-                tr!(LOGIN_EXAMPLE)
-            ),
+            "Вход в аккаунт колледжа\n\nОтправьте команду одним сообщением в этом чате. Бот удалит сообщение с паролем перед входом.\n\n/login логин пароль".to_owned(),
             vec![back("menu:home")],
         ),
-        "menu:language" => {
-            let target = if app.storage.account(id).await?.is_some() {
-                "menu:settings"
-            } else {
-                "menu:home"
-            };
-            (
-                tr!(LANGUAGE_PROMPT).to_owned(),
-                vec![
-                    vec![
-                        button(
-                            selected(crate::i18n::current() == Language::Ru, "Русский"),
-                            "language:ru",
-                        ),
-                        button(
-                            selected(crate::i18n::current() == Language::En, "English"),
-                            "language:en",
-                        ),
-                    ],
-                    back(target),
-                ],
-            )
-        }
         "menu:logout" => {
             let mid = app
                 .panel(
                     id,
                     message,
-                    tr!(LOGOUT_QUESTION),
+                    "Выйти из аккаунта? Бот удалит сохранённую сессию, расписание и настройки.",
                     Keyboard::new(vec![
-                        vec![button(tr!(CONFIRM_LOGOUT), "menu:confirm_logout")],
-                        vec![button(tr!(CANCEL), "menu:home")],
+                        vec![button("Выйти и удалить данные", "menu:confirm_logout")],
+                        vec![button("Отмена", "menu:home")],
                     ]),
                 )
                 .await?;
             app.pending_logout.insert(id, mid).await;
-            return Ok(());
-        }
-        _ if action.starts_with("language:") => {
-            if let Some(lang) = action.strip_prefix("language:").and_then(Language::parse) {
-                commands::change_language(app, id, lang, message).await?;
-            }
             return Ok(());
         }
         _ => return account_action(app, id, message, action).await,
@@ -236,19 +194,27 @@ async fn account_action(
             let keyboard = Keyboard::new(vec![
                 vec![
                     button(
-                        selected(!a.show_all && a.subgroup == "left", tr!(SUB_ONE)),
+                        selected(
+                            !a.show_all && a.subgroup == "left",
+                            crate::messages::SUB_ONE,
+                        ),
                         "menu:subgroup:left",
                     ),
                     button(
-                        selected(!a.show_all && a.subgroup == "right", tr!(SUB_TWO)),
+                        selected(
+                            !a.show_all && a.subgroup == "right",
+                            crate::messages::SUB_TWO,
+                        ),
                         "menu:subgroup:right",
                     ),
                 ],
-                vec![button(selected(a.show_all, tr!(BOTH)), "menu:subgroup:all")],
+                vec![button(
+                    selected(a.show_all, crate::messages::BOTH),
+                    "menu:subgroup:all",
+                )],
                 back("menu:settings"),
             ]);
-            app.panel(id, message, tr!(CHOOSE_SUBGROUP), keyboard)
-                .await?;
+            app.panel(id, message, "Выбор подгруппы", keyboard).await?;
             return Ok(());
         }
         "menu:subgroup:left" | "menu:subgroup:right" | "menu:subgroup:all"
@@ -272,7 +238,8 @@ async fn account_action(
         }
         _ => return Ok(()),
     }
-    app.panel(id, message, tr!(SETTINGS), settings(&a)).await?;
+    app.panel(id, message, crate::messages::SETTINGS, settings(&a))
+        .await?;
     Ok(())
 }
 
@@ -287,7 +254,7 @@ pub(super) async fn prompt_group(
     app.present(
         id,
         Some(message),
-        tr!(GROUP_PROMPT),
+        crate::messages::GROUP_PROMPT,
         Keyboard::new(vec![back(back_target)]),
         &view,
     )
@@ -309,7 +276,7 @@ fn hour_picker(time: chrono::NaiveTime, default: chrono::NaiveTime) -> Keyboard 
         rows.push(hours.collect());
     }
     rows.push(vec![button(
-        tr!(DEFAULT_TIME, time = default.format("%H:%M").to_string()),
+        format!("По умолчанию | {time}", time = default.format("%H:%M")),
         "menu:time:default",
     )]);
     rows.push(back("menu:notifications"));
@@ -352,8 +319,8 @@ async fn notification_menu(
                 .await?;
         }
         "menu:time" => {
-            let text = format!("{}\n\n{}", tr!(CHOOSE_HOUR), tr!(EXACT_TIME));
-            app.panel(id, message, &text, hour_picker(time, default))
+            let text = "Выберите час отправки\n\nДля точного времени отправьте /notify_on 07:43";
+            app.panel(id, message, text, hour_picker(time, default))
                 .await?;
             return Ok(());
         }
@@ -368,8 +335,13 @@ async fn notification_menu(
                 .and_then(|h| h.parse::<u32>().ok())
                 .filter(|h| *h < 24)
             {
-                app.panel(id, message, tr!(CHOOSE_MINUTE), minute_picker(time, hour))
-                    .await?;
+                app.panel(
+                    id,
+                    message,
+                    "Выберите время отправки",
+                    minute_picker(time, hour),
+                )
+                .await?;
                 return Ok(());
             }
             let Some(chosen) = action
@@ -393,14 +365,14 @@ async fn notification_menu(
             },
         )],
         vec![button(
-            tr!(DELIVERY_TIME, time = time.format("%H:%M").to_string()),
+            format!("Время отправки | {time}", time = time.format("%H:%M")),
             "menu:time",
         )],
         vec![button(
             if alerts {
-                tr!(ALERTS_ON)
+                "✅ Уведомлять об изменениях"
             } else {
-                tr!(ALERTS_OFF)
+                "Уведомлять об изменениях"
             },
             if alerts {
                 "menu:alerts:off"
@@ -410,7 +382,11 @@ async fn notification_menu(
         )],
         back("menu:settings"),
     ];
-    let text = format!("{}\n\n{}", tr!(NOTIFICATIONS), tr!(ALERTS_INFO));
+    let text = format!(
+        "{}\n\n{}",
+        crate::messages::NOTIFICATIONS,
+        "Проверка изменений на сегодня и завтра каждые 15 минут. Первая проверка проходит без уведомления."
+    );
     app.panel(id, message, &text, Keyboard::new(rows)).await?;
     Ok(())
 }

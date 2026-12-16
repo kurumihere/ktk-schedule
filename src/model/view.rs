@@ -95,9 +95,9 @@ pub fn personal_subgroup(value: &str) -> Option<&'static str> {
 
 pub fn subgroup_label(value: &str) -> &'static str {
     match personal_subgroup(value) {
-        Some("left") => tr!(SUB_ONE),
-        Some("right") => tr!(SUB_TWO),
-        _ => tr!(SUB_COMMON),
+        Some("left") => crate::messages::SUB_ONE,
+        Some("right") => crate::messages::SUB_TWO,
+        _ => "общая",
     }
 }
 

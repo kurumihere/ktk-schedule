@@ -1,16 +1,11 @@
 use super::*;
 
 pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> {
-    let lang = language(&app, &query.from).await;
-    lang.scope(handle_localized(app, query)).await
-}
-
-async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
     let Some(message) = query.message.as_ref() else {
         let _ = app
             .bot
             .answer_callback_query(query.id)
-            .text(tr!(STALE_MESSAGE))
+            .text(crate::messages::STALE_MESSAGE)
             .await;
         return Ok(());
     };
@@ -18,7 +13,7 @@ async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
     if !message.chat().is_private() || query.from.id.0 as i64 != id {
         app.bot
             .answer_callback_query(query.id)
-            .text(tr!(FOREIGN_BUTTONS))
+            .text(crate::messages::FOREIGN_BUTTONS)
             .show_alert(true)
             .await?;
         return Ok(());
@@ -36,7 +31,7 @@ async fn handle_localized(app: Arc<App>, query: CallbackQuery) -> Result<()> {
         id,
         std::time::Duration::from_secs(120),
         work,
-        tr!(SCHEDULE_FAILED),
+        crate::messages::SCHEDULE_FAILED,
     )
     .await
 }
@@ -46,7 +41,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
     if data == "stats:refresh" {
         return menu::stats(app, id, Some(message)).await;
     }
-    let menu_action = data.starts_with("menu:") || data.starts_with("language:");
+    let menu_action = data.starts_with("menu:");
     // A different message may still be waiting for a group number.
     if (menu_action || data == "schedule:back")
         && app.pending_groups.get(&id).await == Some(message.0)
@@ -63,7 +58,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
         return Ok(());
     };
     let Some(mut view) = app.storage.view(id, message.0).await? else {
-        app.send(id, tr!(STALE_MESSAGE)).await?;
+        app.send(id, crate::messages::STALE_MESSAGE).await?;
         return Ok(());
     };
     let mut refresh = false;
@@ -90,7 +85,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
                             && week_start(*date) == view.week()
                     })
                 else {
-                    app.send(id, tr!(STALE_MESSAGE)).await?;
+                    app.send(id, crate::messages::STALE_MESSAGE).await?;
                     return Ok(());
                 };
                 view.select_date(date);
@@ -116,7 +111,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
 async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     let loaded = app.load(a, view, false).await?;
     let Some(session) = loaded.session else {
-        app.send(a.id, tr!(FILES_OFFLINE)).await?;
+        app.send(a.id, crate::messages::FILES_OFFLINE).await?;
         return Ok(());
     };
     let Some(day) = loaded
@@ -130,7 +125,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     let subjects = visible_subjects_scoped(day, view, !a.teacher_hash.is_empty(), is_personal);
     let ids = lesson_file_ids(&subjects)?;
     if ids.is_empty() {
-        app.send(a.id, tr!(NO_FILES)).await?;
+        app.send(a.id, crate::messages::NO_FILES).await?;
         return Ok(());
     }
     let caption = |id: i64| {
@@ -140,7 +135,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
             .map(|d| d.caption)
             .unwrap_or_else(|_| format!("file_{id}"))
     };
-    let mut list = tr!(FILES_HEADER).to_string();
+    let mut list = "Файлы:".to_string();
     list.push('\n');
     for id in &ids {
         render::write_filename(&mut list, &caption(*id));

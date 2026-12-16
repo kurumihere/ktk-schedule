@@ -287,7 +287,7 @@ mod app {
             .unwrap();
         assert_eq!(
             sent_texts(&telegram).await.last().unwrap(),
-            ktk_schedule::tr!(LOGIN_AGAIN)
+            ktk_schedule::messages::LOGIN_AGAIN
         );
         let account = app.sign_in(42, "1000204", "secret").await.unwrap();
         app.load(&account, &view, true).await.unwrap();
@@ -505,7 +505,7 @@ mod app {
         app.notify_one(42, today).await.unwrap();
         assert_eq!(
             sent_texts(&telegram).await,
-            [ktk_schedule::tr!(LOGIN_AGAIN)]
+            [ktk_schedule::messages::LOGIN_AGAIN]
         );
         let tomorrow = today.succ_opt().unwrap();
         assert!(

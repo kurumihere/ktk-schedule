@@ -290,17 +290,17 @@ pub enum CallbackOutcome {
 
 pub fn failure(error: &anyhow::Error) -> &'static str {
     if login_required(error) {
-        tr!(LOGIN_AGAIN)
+        crate::messages::LOGIN_AGAIN
     } else {
-        tr!(SCHEDULE_FAILED)
+        crate::messages::SCHEDULE_FAILED
     }
 }
 
 pub fn login_failure(error: &anyhow::Error) -> &'static str {
     if error.is::<workspace::CredentialsRejected>() {
-        tr!(LOGIN_REJECTED)
+        crate::messages::LOGIN_REJECTED
     } else {
-        tr!(SITE_DOWN)
+        crate::messages::SITE_DOWN
     }
 }
 

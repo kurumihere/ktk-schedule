@@ -7,7 +7,7 @@ fn dates_and_academic_weeks_match_the_existing_interface() {
     }
     assert!(parse_date("31.02", date()).is_err());
     assert_eq!(
-        Language::Ru.sync_scope(|| render::week_label(date())),
+        render::week_label(date()),
         "Неделя 1 (с 31 августа по 05 сентября)"
     );
     assert_eq!(

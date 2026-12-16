@@ -13,78 +13,32 @@ fn chat_scope(id: i64) -> BotCommandScope {
     }
 }
 
-async fn set_menu(
-    app: &App,
-    scope: BotCommandScope,
-    owner: bool,
-    selected: Option<Language>,
-) -> Result<()> {
-    // Replace existing language overrides as well as the default menu.
-    for code in [None, Some(Language::Ru), Some(Language::En)] {
-        let language = code.unwrap_or_default();
-        let commands = selected.unwrap_or(language).sync_scope(|| menu(owner));
-        let mut request = app.bot.set_my_commands(commands).scope(scope.clone());
-        if let Some(lang) = code {
-            request = request.language_code(lang.code());
-        }
-        request.await?;
-        if selected.is_some() && !owner {
-            break;
-        }
+async fn set_menu(app: &App, scope: BotCommandScope, owner: bool) -> Result<()> {
+    app.bot
+        .set_my_commands(menu(owner))
+        .scope(scope.clone())
+        .await?;
+    // Telegram keeps old per-language menus ahead of the default menu.
+    for code in ["ru", "en"] {
+        app.bot
+            .delete_my_commands()
+            .scope(scope.clone())
+            .language_code(code)
+            .await?;
     }
     Ok(())
 }
 
 pub async fn set_commands(app: &App) -> Result<()> {
-    set_menu(app, BotCommandScope::AllPrivateChats, false, None).await?;
+    set_menu(app, BotCommandScope::AllPrivateChats, false).await?;
     let id = app.config.owner_id;
     if id > 0 {
-        set_menu(app, chat_scope(id), true, app.storage.language(id).await?).await?;
+        set_menu(app, chat_scope(id), true).await?;
     }
     Ok(())
-}
-
-pub(super) async fn change_language(
-    app: &App,
-    id: i64,
-    lang: Language,
-    message: Option<MessageId>,
-) -> Result<()> {
-    app.storage.set_language(id, lang).await?;
-    lang.scope(async {
-        if let Some(message) = message {
-            menu::home(app, id, Some(message)).await?;
-        } else {
-            app.send(id, tr!(LANGUAGE_SAVED)).await?;
-        }
-        Ok::<_, anyhow::Error>(())
-    })
-    .await?;
-    if let Err(error) = set_menu(app, chat_scope(id), id == app.config.owner_id, Some(lang)).await {
-        tracing::warn!(%error, "could not update the chat command menu");
-    }
-    Ok(())
-}
-
-pub(super) async fn reset_commands(app: &App, id: i64) -> Result<()> {
-    if id == app.config.owner_id {
-        set_menu(app, chat_scope(id), true, None).await
-    } else {
-        app.bot.delete_my_commands().scope(chat_scope(id)).await?;
-        Ok(())
-    }
 }
 
 pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
-    let lang = match &message.from {
-        Some(user) if private(&message) => language(&app, user).await,
-        Some(user) => Language::from_telegram(user.language_code.as_deref()),
-        None => Language::default(),
-    };
-    lang.scope(handle_localized(app, message)).await
-}
-
-async fn handle_localized(app: Arc<App>, message: Message) -> Result<()> {
     let id = message.chat.id.0;
     // Broadcasts may exceed the normal request timeout.
     let broadcast = message
@@ -92,7 +46,7 @@ async fn handle_localized(app: Arc<App>, message: Message) -> Result<()> {
         .is_some_and(|text| command(text).0.split('@').next() == Some("/announce"));
     let deadline = std::time::Duration::from_secs(if broadcast { 3600 } else { 120 });
     let work = message_inner(&app, &message);
-    run_handler(&app, id, deadline, work, tr!(REQUEST_FAILED)).await
+    run_handler(&app, id, deadline, work, crate::messages::REQUEST_FAILED).await
 }
 
 async fn message_inner(app: &App, message: &Message) -> Result<()> {
@@ -111,20 +65,14 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         raw_command
     };
     match cmd {
-        "/start" | "/menu" | "/help" | "/language" | "/logout" => {
+        "/start" | "/menu" | "/help" | "/logout" => {
             if !private(message) {
-                app.send(id, tr!(PRIVATE_ONLY)).await?;
+                app.send(id, crate::messages::PRIVATE_ONLY).await?;
                 return Ok(());
             }
             let action = match cmd {
                 "/start" if args == "login" => "menu:login",
                 "/help" => "menu:help",
-                "/language" => {
-                    if let Some(lang) = Language::parse(&args.to_ascii_lowercase()) {
-                        return change_language(app, id, lang, None).await;
-                    }
-                    "menu:language"
-                }
                 "/logout" => "menu:logout",
                 _ => "menu:home",
             };
@@ -132,8 +80,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             // Previously customized menus override the global command list across releases.
             if cmd == "/start"
                 && id != app.config.owner_id
-                && let Some(lang) = app.storage.language(id).await?
-                && let Err(error) = set_menu(app, chat_scope(id), false, Some(lang)).await
+                && let Err(error) = app.bot.delete_my_commands().scope(chat_scope(id)).await
             {
                 tracing::warn!(%error, "could not refresh the chat command menu");
             }
@@ -145,7 +92,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         }
         "/login" => {
             if !private(message) {
-                app.send(id, tr!(PRIVATE_ONLY)).await?;
+                app.send(id, crate::messages::PRIVATE_ONLY).await?;
                 return Ok(());
             }
             if app
@@ -154,16 +101,16 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 .await
                 .is_err()
             {
-                app.send(id, tr!(LOGIN_CANCELLED)).await?;
+                app.send(id, crate::messages::LOGIN_CANCELLED).await?;
                 return Ok(());
             }
             if !app.allow(id, true).await {
-                app.send(id, tr!(TOO_MANY_LOGINS)).await?;
+                app.send(id, crate::messages::TOO_MANY_LOGINS).await?;
                 return Ok(());
             }
             let args: Vec<_> = args.split_whitespace().collect();
             if args.len() != 2 {
-                app.send(id, tr!(LOGIN_USAGE)).await?;
+                app.send(id, crate::messages::LOGIN_USAGE).await?;
                 return Ok(());
             }
             match app.sign_in(id, args[0], args[1]).await {
@@ -182,7 +129,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         }
         "/schedule" => {
             if !private(message) {
-                app.send(id, tr!(PRIVATE_ONLY)).await?;
+                app.send(id, crate::messages::PRIVATE_ONLY).await?;
                 return Ok(());
             }
             if !app.allow(id, false).await {
@@ -198,7 +145,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             {
                 Ok(d) => d,
                 Err(_) => {
-                    app.send(id, tr!(DATE_FORMAT)).await?;
+                    app.send(id, crate::messages::DATE_FORMAT).await?;
                     return Ok(());
                 }
             };
@@ -208,7 +155,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
         }
         "/notify_on" | "/notify_off" => {
             if !private(message) {
-                app.send(id, tr!(PRIVATE_ONLY)).await?;
+                app.send(id, crate::messages::PRIVATE_ONLY).await?;
                 return Ok(());
             }
             let Some(a) = account(app, id).await? else {
@@ -217,7 +164,11 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             let enabled = cmd == "/notify_on";
             let chosen = if enabled && !args.is_empty() {
                 let Ok(time) = chrono::NaiveTime::parse_from_str(args, "%H:%M") else {
-                    app.send(id, tr!(NOTIFY_FORMAT)).await?;
+                    app.send(
+                        id,
+                        "Укажите время в формате ЧЧ:ММ, например /notify_on 07:30",
+                    )
+                    .await?;
                     return Ok(());
                 };
                 Some(time)
@@ -227,13 +178,10 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             app.storage.set_notify_at(id, enabled, chosen).await?;
             if enabled {
                 let time = chosen.unwrap_or_else(|| a.notification_time(app.config.notify_time));
-                app.send(
-                    id,
-                    &tr!(NOTIFY_SAVED, time = time.format("%H:%M").to_string()),
-                )
-                .await?;
+                app.send(id, &crate::messages::notify_saved(time.format("%H:%M")))
+                    .await?;
             } else {
-                app.send(id, tr!(NOTIFY_OFF)).await?;
+                app.send(id, crate::messages::NOTIFY_OFF).await?;
             }
         }
         "/stats" => {
@@ -248,7 +196,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 && let Some(message_id) = app.pending_groups.get(&id).await
             {
                 let Some(group) = parse_group_id(text) else {
-                    app.send(id, tr!(GROUP_FORMAT)).await?;
+                    app.send(id, crate::messages::GROUP_FORMAT).await?;
                     return Ok(());
                 };
                 if !app.allow(id, false).await {
@@ -275,9 +223,9 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
             app.send(
                 id,
                 if owner(app, message) {
-                    tr!(ANNOUNCE_HINT)
+                    crate::messages::ANNOUNCE_HINT
                 } else {
-                    tr!(UNKNOWN_COMMAND)
+                    crate::messages::UNKNOWN_COMMAND
                 },
             )
             .await?;
@@ -289,21 +237,22 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
 async fn announce(app: &App, message: &Message, text: &str) -> Result<()> {
     let id = message.chat.id.0;
     if app.config.owner_id == 0 {
-        app.send(id, tr!(ANNOUNCE_OFF)).await?;
+        app.send(id, "Рассылка отключена: не задан OWNER_TELEGRAM_ID.")
+            .await?;
         return Ok(());
     }
     if !owner(app, message) {
-        app.send(id, tr!(NO_ACCESS)).await?;
+        app.send(id, crate::messages::NO_ACCESS).await?;
         return Ok(());
     }
     let reply_id = message.reply_to_message().map(|m| m.id);
     if text.is_empty() && reply_id.is_none() {
-        app.send(id, tr!(ANNOUNCE_USAGE)).await?;
+        app.send(id, crate::messages::ANNOUNCE_USAGE).await?;
         return Ok(());
     }
     let recipients = app.storage.ids().await?;
     if recipients.is_empty() {
-        app.send(id, tr!(NO_RECIPIENTS)).await?;
+        app.send(id, crate::messages::NO_RECIPIENTS).await?;
         return Ok(());
     }
     let results = stream::iter(recipients.into_iter().map(|recipient| async move {

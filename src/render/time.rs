@@ -2,7 +2,7 @@ use super::*;
 
 pub fn duration(seconds: i64) -> String {
     let minutes = ((seconds + 30) / 60).max(0);
-    let (hour, minute) = (tr!(HOUR), tr!(MINUTE));
+    let (hour, minute) = (crate::messages::HOUR, crate::messages::MINUTE);
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} {minute}"),
         (h, 0) => format!("{h} {hour}"),
@@ -14,12 +14,12 @@ pub fn uptime(seconds: u64) -> String {
     let mins = seconds / 60;
     let mut parts = Vec::new();
     if mins >= 1440 {
-        parts.push(format!("{}{}", mins / 1440, tr!(DAY)));
+        parts.push(format!("{}д", mins / 1440));
     }
     if mins >= 60 {
-        parts.push(format!("{}{}", mins % 1440 / 60, tr!(HOUR)));
+        parts.push(format!("{}{}", mins % 1440 / 60, crate::messages::HOUR));
     }
-    parts.push(format!("{}{}", mins % 60, tr!(MINUTE)));
+    parts.push(format!("{}{}", mins % 60, crate::messages::MINUTE));
     parts.join(" ")
 }
 
@@ -72,9 +72,9 @@ pub(super) fn write_gap(
     let first = previous + 1;
     let last = next - 1;
     let label = if first == last {
-        tr!(GAP, pair = first)
+        format!("Окно | {pair} пара", pair = first)
     } else {
-        tr!(GAP_RANGE, first = first, last = last)
+        format!("Окно | пары {first} - {last}")
     };
     writeln!(out, "{label}").unwrap();
     if let (Some(&(_, start)), Some(&(end, _))) = (times.get(&previous), times.get(&next))
@@ -105,7 +105,7 @@ pub(super) fn write_day_summary(
     let mut pairs = subjects
         .chunk_by(|a, b| a.pair == b.pair)
         .map(|items| items[0].pair);
-    out.push_str(&tr!(PAIR_COUNT, count = pairs.clone().count()));
+    out.push_str(&crate::messages::pair_count(pairs.clone().count()));
     let (Some(&(start, _)), Some(&(_, end))) = (times.get(&first.pair), times.get(&last.pair))
     else {
         out.push('\n');
@@ -126,31 +126,23 @@ pub(super) fn write_day_summary(
         if minute < start {
             writeln!(
                 out,
-                "{}",
-                tr!(
-                    STARTS_IN,
-                    pair = pair,
-                    time = duration((start - minute) * 60)
-                )
+                "{pair}-я пара начнётся через {}",
+                duration((start - minute) * 60)
             )
             .unwrap();
         } else {
             writeln!(
                 out,
-                "{}",
-                tr!(
-                    IN_PROGRESS,
-                    pair = pair,
-                    remaining = duration((end - minute) * 60)
-                )
+                "Идёт {pair}-я пара, осталось {}",
+                duration((end - minute) * 60)
             )
             .unwrap();
             if let Some(&(next, _)) = pairs.next().and_then(|n| times.get(&n)) {
                 let time = format!("{:02}:{:02}", next / 60, next % 60);
-                writeln!(out, "{}", tr!(NEXT_CLASS, time = time)).unwrap();
+                writeln!(out, "Следующая пара в {time}").unwrap();
             }
         }
         return;
     }
-    writeln!(out, "{}", tr!(CLASSES_ENDED)).unwrap();
+    writeln!(out, "Занятия закончились").unwrap();
 }

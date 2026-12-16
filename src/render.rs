@@ -16,17 +16,17 @@ pub use timetable::*;
 
 pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
     let mut list = vec![
-        ("start", tr!(CMD_START)),
-        ("schedule", tr!(CMD_SCHEDULE)),
-        ("login", tr!(CMD_LOGIN)),
-        ("logout", tr!(CMD_LOGOUT)),
-        ("help", tr!(CMD_HELP)),
+        ("start", "Главное меню"),
+        ("schedule", "Расписание, можно с датой: /schedule 05.11"),
+        ("login", "Вход: /login логин пароль"),
+        ("logout", "Выход и удаление данных"),
+        ("help", "Помощь по командам"),
     ];
     if owner {
         list.extend([
-            ("stats", tr!(CMD_STATS)),
-            ("my_id", tr!(CMD_MY_ID)),
-            ("announce", tr!(CMD_ANNOUNCE)),
+            ("stats", "Статистика"),
+            ("my_id", "Мой Telegram ID"),
+            ("announce", "Рассылка всем"),
         ]);
     }
     list
@@ -34,22 +34,22 @@ pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
 
 pub fn inline_title(group: i64, view: &View) -> String {
     let subgroup = if view.show_all {
-        tr!(SUB_BOTH)
+        crate::messages::SUB_BOTH
     } else {
         subgroup_label(&view.subgroup)
     };
-    tr!(INLINE_TITLE, group = group, subgroup = subgroup)
+    format!("Группа {group} | {subgroup}")
 }
 
 pub fn inline_day(date: NaiveDate, today: bool) -> String {
     format!(
         "{}{} {}",
         if today {
-            format!("{} | ", tr!(TODAY))
+            format!("{} | ", crate::messages::TODAY)
         } else {
             String::new()
         },
-        tr!(DAYS)[date.weekday().num_days_from_monday() as usize],
+        crate::messages::DAYS[date.weekday().num_days_from_monday() as usize],
         date.format("%d.%m")
     )
 }
@@ -60,25 +60,25 @@ pub fn shared_header(group: i64, view: &View) -> String {
 
 pub fn signed_in(account: &crate::storage::Account) -> String {
     if account.teacher_hash.is_empty() {
-        tr!(
-            SIGNED_IN,
+        format!(
+            "Вход выполнен: группа {group} | {subgroup}.",
             group = account.group_id,
             subgroup = subgroup_label(&account.subgroup)
         )
     } else {
-        tr!(TEACHER_SIGNED_IN).into()
+        "Вход выполнен: преподаватель.".into()
     }
 }
 
 pub fn file_failed(name: &str) -> String {
-    tr!(FILE_FAILED, name = name)
+    format!("Не удалось получить файл \"{name}\".")
 }
 
 fn no_pairs_note(date: Option<NaiveDate>, today: bool) -> &'static str {
     match (date.map(|d| d.weekday()), today) {
-        (Some(chrono::Weekday::Sun), true) => tr!(TODAY_OFF),
-        (Some(chrono::Weekday::Sun), false) => tr!(DAY_OFF),
-        _ => tr!(NO_CLASSES),
+        (Some(chrono::Weekday::Sun), true) => "Сегодня выходной.",
+        (Some(chrono::Weekday::Sun), false) => "Пар нет, выходной.",
+        _ => "Пар нет.",
     }
 }
 
@@ -91,7 +91,7 @@ pub fn no_pairs(date: NaiveDate, today: bool) -> String {
 }
 
 pub fn group_header(group: i64) -> String {
-    format!("{}\n\n", tr!(GROUP_HEADER, group = group))
+    format!("Группа {group}\n\n")
 }
 
 fn academic_week(date: NaiveDate) -> (i64, NaiveDate, NaiveDate) {
@@ -103,10 +103,15 @@ fn academic_week(date: NaiveDate) -> (i64, NaiveDate, NaiveDate) {
 
 pub fn week_label(date: NaiveDate) -> String {
     let (number, start, end) = academic_week(date);
-    let label = |d: NaiveDate| format!("{:02} {}", d.day(), tr!(MONTHS)[d.month0() as usize]);
-    tr!(
-        WEEK,
-        number = number,
+    let label = |d: NaiveDate| {
+        format!(
+            "{:02} {}",
+            d.day(),
+            crate::messages::MONTHS[d.month0() as usize]
+        )
+    };
+    format!(
+        "Неделя {number} (с {start} по {end})",
         start = label(start),
         end = label(end)
     )
@@ -114,18 +119,17 @@ pub fn week_label(date: NaiveDate) -> String {
 
 pub fn short_week_label(date: NaiveDate) -> String {
     let (number, start, end) = academic_week(date);
-    tr!(
-        SHORT_WEEK,
-        number = number,
-        start = start.format("%d.%m").to_string(),
-        end = end.format("%d.%m").to_string()
+    format!(
+        "Неделя {number} ({start} - {end})",
+        start = start.format("%d.%m"),
+        end = end.format("%d.%m")
     )
 }
 
 pub fn short_day(date: NaiveDate) -> String {
     format!(
         "{} {}",
-        tr!(DAYS)[date.weekday().num_days_from_monday() as usize],
+        crate::messages::DAYS[date.weekday().num_days_from_monday() as usize],
         date.format("%d.%m")
     )
 }

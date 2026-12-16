@@ -3,7 +3,6 @@ pub(crate) use alerts::Snapshot;
 
 use crate::{
     credentials::Cipher,
-    i18n::Language,
     model::{ReferenceData, ScheduleDay, SessionRecord, View},
 };
 use anyhow::{Result, ensure};
@@ -168,7 +167,7 @@ impl Storage {
         let session = self.seal(("sessions", a.id), session)?;
         let mut tx = self.pool.begin().await?;
         sqlx::query(
-            "INSERT INTO accounts (user_id, group_id, personal_subgroup, subgroup, show_all, teacher_hash, notify, notify_language) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+            "INSERT INTO accounts (user_id, group_id, personal_subgroup, subgroup, show_all, teacher_hash, notify) VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT(user_id) DO UPDATE SET group_id = excluded.group_id, personal_subgroup = excluded.personal_subgroup, \
              subgroup = excluded.subgroup, show_all = excluded.show_all, teacher_hash = excluded.teacher_hash",
         )
@@ -179,7 +178,6 @@ impl Storage {
         .bind(a.show_all)
         .bind(&a.teacher_hash)
         .bind(a.notify)
-        .bind(crate::i18n::current().code())
         .execute(&mut *tx)
         .await?;
         for statement in [
@@ -212,53 +210,12 @@ impl Storage {
         Ok(())
     }
 
-    pub async fn language(&self, id: i64) -> Result<Option<Language>> {
-        let code: Option<String> =
-            sqlx::query_scalar("SELECT language FROM languages WHERE user_id = ?")
-                .bind(id)
-                .fetch_optional(&self.pool)
-                .await?;
-        Ok(code.as_deref().and_then(Language::parse))
-    }
-
-    pub async fn set_language(&self, id: i64, language: Language) -> Result<()> {
-        sqlx::query(
-            "INSERT INTO languages (user_id, language) VALUES (?, ?)
-             ON CONFLICT(user_id) DO UPDATE SET language = excluded.language",
-        )
-        .bind(id)
-        .bind(language.code())
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
     pub async fn delete_account(&self, id: i64) -> Result<()> {
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("DELETE FROM languages WHERE user_id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
         sqlx::query("DELETE FROM accounts WHERE user_id = ?")
             .bind(id)
-            .execute(&mut *tx)
+            .execute(&self.pool)
             .await?;
-        tx.commit().await?;
         Ok(())
-    }
-
-    pub async fn notification_language(&self, id: i64) -> Result<Language> {
-        let code: Option<String> = sqlx::query_scalar(
-            "SELECT COALESCE(l.language, a.notify_language)
-             FROM accounts a LEFT JOIN languages l USING (user_id) WHERE a.user_id = ?",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(code
-            .as_deref()
-            .and_then(Language::parse)
-            .unwrap_or_default())
     }
 
     pub async fn set_notification_time(&self, id: i64, time: Option<NaiveTime>) -> Result<()> {
@@ -281,11 +238,10 @@ impl Storage {
         time: Option<NaiveTime>,
     ) -> Result<()> {
         sqlx::query(
-            "UPDATE accounts SET notify = ?, notify_language = ?,
+            "UPDATE accounts SET notify = ?,
             notify_minute = COALESCE(?, notify_minute) WHERE user_id = ?",
         )
         .bind(enabled)
-        .bind(crate::i18n::current().code())
         .bind(time.map(|t| i64::from(t.num_seconds_from_midnight() / 60)))
         .bind(id)
         .execute(&self.pool)

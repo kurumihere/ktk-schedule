@@ -3,7 +3,6 @@ use chrono_tz::Asia::Yekaterinburg as TZ;
 use ktk_schedule::{
     app::notification_due,
     config::Config,
-    i18n::Language,
     model::*,
     render::{self, Assets},
     storage::Account,
@@ -29,7 +28,6 @@ fn date() -> NaiveDate {
 }
 
 mod dates;
-mod language;
 mod rendering;
 mod schedule;
 mod seroval;

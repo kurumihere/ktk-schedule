@@ -8,7 +8,7 @@ trap 'rm -rf -- "$stage"' EXIT
 printf 'Building ktk-schedule on %s as %s\n' "$(uname -n)" "$(id -un)" >&2
 commit=$(git rev-parse HEAD)
 revision=$(git rev-parse --short=7 "$commit")
-git archive "$commit" -- Cargo.toml Cargo.lock rust-toolchain.toml build.rs .env.example src locales migrations |
+git archive "$commit" -- Cargo.toml Cargo.lock rust-toolchain.toml build.rs .env.example src migrations |
   docker run -e KTK_BUILD_REVISION="$revision" --rm -i --platform linux/amd64 "$image" sh -ec '
   mkdir /src
   tar -xf - -C /src

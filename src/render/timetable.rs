@@ -22,9 +22,9 @@ fn discipline_name(name: &str) -> &str {
 
 fn billing_label(code: &str) -> Option<&str> {
     match code {
-        "Theoretical" => Some(tr!(LESSON_THEORY)),
-        "Practice" => Some(tr!(LESSON_PRACTICE)),
-        "IndependentWork" => Some(tr!(LESSON_INDEPENDENT)),
+        "Theoretical" => Some(crate::messages::LESSON_THEORY),
+        "Practice" => Some(crate::messages::LESSON_PRACTICE),
+        "IndependentWork" => Some(crate::messages::LESSON_INDEPENDENT),
         _ => None,
     }
 }
@@ -32,25 +32,24 @@ fn billing_label(code: &str) -> Option<&str> {
 fn lesson_label(name: &str) -> &str {
     let name = name.trim();
     match name.to_lowercase().as_str() {
-        "теоретическое занятие" | "теория" => tr!(LESSON_THEORY),
-        "практическое задание" | "практическая работа" | "практическое занятие" | "практика" =>
-        {
-            tr!(LESSON_PRACTICE)
+        "теоретическое занятие" | "теория" => {
+            crate::messages::LESSON_THEORY
         }
-        "лабораторная" | "лабораторная работа" | "лабораторное занятие" =>
-        {
-            tr!(LESSON_LAB)
+        "практическое задание" | "практическая работа" | "практическое занятие" | "практика" => {
+            crate::messages::LESSON_PRACTICE
         }
-        "лекция" => tr!(LESSON_LECTURE),
-        "экзамен" | "экзамен по модулю" => tr!(LESSON_EXAM),
-        "зачет" | "зачёт" => tr!(LESSON_CREDIT),
-        "дифф. зачёт" | "дифф. зачет" | "дифференцированный зачет" | "дифференцированный зачёт" =>
-        {
-            tr!(LESSON_GRADED_CREDIT)
+        "лабораторная" | "лабораторная работа" | "лабораторное занятие" => {
+            "ЛР"
         }
-        "семинар" => tr!(LESSON_SEMINAR),
-        "консультация" => tr!(LESSON_CONSULTATION),
-        "самостоятельная работа" => tr!(LESSON_INDEPENDENT),
+        "лекция" => "Л",
+        "экзамен" | "экзамен по модулю" => "Э",
+        "зачет" | "зачёт" => "З",
+        "дифф. зачёт" | "дифф. зачет" | "дифференцированный зачет" | "дифференцированный зачёт" => {
+            "ДЗ"
+        }
+        "семинар" => "С",
+        "консультация" => "К",
+        "самостоятельная работа" => crate::messages::LESSON_INDEPENDENT,
         _ => name,
     }
 }
@@ -62,9 +61,9 @@ fn write_assessment(out: &mut String, grade: i64, mark: i64) {
         _ => "",
     };
     if grade != 0 {
-        writeln!(out, "{}: {grade}{suffix}", tr!(GRADE)).unwrap();
+        writeln!(out, "{}: {grade}{suffix}", crate::messages::GRADE).unwrap();
     } else if !suffix.is_empty() {
-        writeln!(out, "{}: {suffix}", tr!(GRADE)).unwrap();
+        writeln!(out, "{}: {suffix}", crate::messages::GRADE).unwrap();
     }
     if mark != 0 && suffix.is_empty() {
         let attendance = match mark {
@@ -72,7 +71,7 @@ fn write_assessment(out: &mut String, grade: i64, mark: i64) {
             32 => "О".into(),
             other => other.to_string(),
         };
-        writeln!(out, "{}: {attendance}", tr!(MARK)).unwrap();
+        writeln!(out, "Отметка: {attendance}").unwrap();
     }
 }
 
@@ -137,7 +136,7 @@ fn render_day(
     let mut out = format!(
         "{}{label}\n",
         if today {
-            format!("{} | ", tr!(TODAY))
+            format!("{} | ", crate::messages::TODAY)
         } else {
             String::new()
         }
@@ -178,9 +177,9 @@ fn render_day(
         previous = Some(pair);
         let slot = times.get(&pair);
         for s in items {
-            out.push_str(&tr!(PAIR, pair = pair));
+            write!(out, "{pair} пара").unwrap();
             if let Some((start, end)) = slot {
-                write!(out, " [{} {}]", end - start, tr!(MINUTE)).unwrap();
+                write!(out, " [{} {}]", end - start, crate::messages::MINUTE).unwrap();
             }
             if view.show_all
                 && let Some(sub) = personal_subgroup(&s.subgroup)
@@ -207,15 +206,15 @@ fn render_day(
                     writeln!(out, "{}", s.teacher).unwrap();
                 }
             } else if !s.group.is_empty() {
-                writeln!(out, "{}: {}", tr!(GROUP), s.group).unwrap();
+                writeln!(out, "Группа: {}", s.group).unwrap();
             }
             if s.extended_data.remote {
-                writeln!(out, "{}: {}", tr!(ROOM), tr!(ONLINE)).unwrap();
+                writeln!(out, "{}: Дистанционно", crate::messages::ROOM).unwrap();
             } else if s.lecture_hall > 0 || refs.halls.contains_key(&s.lecture_hall) {
                 writeln!(
                     out,
                     "{}: {}",
-                    tr!(ROOM),
+                    crate::messages::ROOM,
                     refs.halls
                         .get(&s.lecture_hall)
                         .filter(|h| !h.number.is_empty())
@@ -226,7 +225,7 @@ fn render_day(
             }
             let h = &s.extra_data.homework;
             if let Audience::Private { .. } = audience {
-                write_detail(&mut out, tr!(TASK), h.task.as_deref());
+                write_detail(&mut out, "Задание", h.task.as_deref());
                 if let Some(value) = h
                     .deadline
                     .as_deref()
@@ -235,18 +234,17 @@ fn render_day(
                 {
                     writeln!(
                         out,
-                        "{}: {}",
-                        tr!(DEADLINE),
+                        "Срок сдачи: {}",
                         format_deadline(value, now.timezone())
                     )
                     .unwrap();
                 }
             }
-            write_detail(&mut out, tr!(WEBINAR), h.webinar.as_deref());
+            write_detail(&mut out, "Вебинар", h.webinar.as_deref());
             if let Audience::Private { assets, .. } = audience {
                 let n = h.files.len();
                 if n > 0 {
-                    writeln!(out, "{}", tr!(FILE_COUNT, count = n)).unwrap();
+                    writeln!(out, "{}", crate::messages::file_count(n)).unwrap();
                     if n <= 20 {
                         for id in &h.files {
                             if let Some(doc) = assets.documents.get(id) {
@@ -310,35 +308,26 @@ mod tests {
 
     #[test]
     fn lesson_labels_preserve_unrecognized_names() {
-        use crate::i18n::Language;
-        Language::Ru.sync_scope(|| {
-            assert_eq!(lesson_label(" Теоретическое занятие "), "Т");
-            assert_eq!(lesson_label("ПРАКТИЧЕСКОЕ ЗАНЯТИЕ"), "ПЗ");
-            assert_eq!(lesson_label("Дифференцированный зачет"), "ДЗ");
-            assert_eq!(lesson_label("Экзамен по модулю"), "Э");
-            assert_eq!(lesson_label("Проект"), "Проект");
-        });
-        Language::En.sync_scope(|| {
-            assert_eq!(lesson_label("Экзамен"), "Exam");
-            assert_eq!(lesson_label("Лабораторная работа"), "Lab");
-        });
+        assert_eq!(lesson_label(" Теоретическое занятие "), "Т");
+        assert_eq!(lesson_label("ПРАКТИЧЕСКОЕ ЗАНЯТИЕ"), "ПЗ");
+        assert_eq!(lesson_label("Дифференцированный зачет"), "ДЗ");
+        assert_eq!(lesson_label("Экзамен по модулю"), "Э");
+        assert_eq!(lesson_label("Проект"), "Проект");
     }
 
     #[test]
     fn grade_modifiers_and_attendance_are_distinct() {
-        crate::i18n::Language::Ru.sync_scope(|| {
-            for (grade, mark, expected) in [
-                (0, 0, ""),
-                (4, 256, "Оценка: 4-\n"),
-                (0, 128, "Оценка: +\n"),
-                (0, 16, "Отметка: Н\n"),
-                (5, 32, "Оценка: 5\nОтметка: О\n"),
-            ] {
-                let mut text = String::new();
-                write_assessment(&mut text, grade, mark);
-                assert_eq!(text, expected);
-            }
-        });
+        for (grade, mark, expected) in [
+            (0, 0, ""),
+            (4, 256, "Оценка: 4-\n"),
+            (0, 128, "Оценка: +\n"),
+            (0, 16, "Отметка: Н\n"),
+            (5, 32, "Оценка: 5\nОтметка: О\n"),
+        ] {
+            let mut text = String::new();
+            write_assessment(&mut text, grade, mark);
+            assert_eq!(text, expected);
+        }
     }
 
     #[test]

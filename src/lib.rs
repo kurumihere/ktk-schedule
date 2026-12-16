@@ -1,8 +1,7 @@
-#[macro_use]
-pub mod i18n;
 pub mod app;
 pub mod config;
 pub mod credentials;
+pub mod messages;
 pub mod model;
 pub mod render;
 pub mod resilience;
