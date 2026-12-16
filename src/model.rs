@@ -54,6 +54,8 @@ nullable_record! {
 pub struct ExtendedData {
     #[serde(deserialize_with = "null_default")]
     pub pair_type: i64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub billing_type: String,
     #[serde(default)]
     pub remote: bool,
     #[serde(default)]

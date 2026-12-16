@@ -86,18 +86,11 @@ pub(super) fn write_gap(
     out.push('\n');
 }
 
-pub(super) fn write_time(out: &mut String, time: Option<&(i64, i64)>, kind: Option<&str>) {
-    let Some(&(start, end)) = time else {
-        if let Some(kind) = kind {
-            writeln!(out, "{kind}").unwrap();
-        }
-        return;
-    };
-    write_interval(out, start, end);
-    if let Some(kind) = kind {
-        write!(out, " | {kind}").unwrap();
+pub(super) fn write_time(out: &mut String, time: Option<&(i64, i64)>) {
+    if let Some(&(start, end)) = time {
+        write_interval(out, start, end);
+        out.push('\n');
     }
-    out.push('\n');
 }
 
 pub(super) fn write_day_summary(

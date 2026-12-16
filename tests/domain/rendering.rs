@@ -148,7 +148,7 @@ fn student_schedule_text_is_preserved() {
     });
     assert_eq!(
         text,
-        "Сегодня | 01.09.2026\n1 пара | 08:00 - 09:30\nИдёт 1-я пара, осталось 1 ч\n\n1 пара [90 мин] | Математика\n08:00 - 09:30 | Практика\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
+        "Сегодня | 01.09.2026\n1 пара | 08:00 - 09:30\nИдёт 1-я пара, осталось 1 ч\n\n1 пара [90 мин] | Математика [ПЗ]\n08:00 - 09:30\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
     );
 }
 
@@ -420,4 +420,32 @@ fn gaps_follow_visible_pairs_and_include_breaks_between_classes() {
     );
     assert_eq!(text.matches("Free period").count(), 1);
     assert!(text.starts_with("01.09.2026\n3 classes | 08:00 - 14:30\n\n"));
+}
+
+#[test]
+fn lesson_type_prefers_reference_name_and_falls_back_to_billing_type() {
+    let (days, refs) = digital_week(&json!({
+        "references": {"pairTypes": [
+            {"id":"5","name":"Лекция","billingType":"Theoretical"},
+            {"id":6,"name":" ","billingType":"Practice"}
+        ]},
+        "days":[{"date":"2026-09-01","pages":[{"pairs":[
+            {"pairNumber":1,"lesson":{"disciplineShortName":"МДК.01.02 A","pairTypeId":"5","billingType":"Theoretical"}},
+            {"pairNumber":2,"lesson":{"disciplineShortName":"B","pairTypeId":6}},
+            {"pairNumber":3,"lesson":{"disciplineShortName":"C","billingType":"IndependentWork"}},
+            {"pairNumber":4,"lesson":{"disciplineShortName":"D","billingType":"Unknown"}}
+        ]}]}]
+    })).unwrap();
+    let text = Language::Ru.sync_scope(|| {
+        render::shared_schedule(
+            &days[0],
+            &View::own(&account(), date()),
+            &refs,
+            TZ.with_ymd_and_hms(2026, 9, 1, 8, 30, 0).unwrap(),
+        )
+    });
+    assert!(text.contains("A [Л]"), "{text}");
+    assert!(text.contains("B [ПЗ]"), "{text}");
+    assert!(text.contains("C [СР]"), "{text}");
+    assert!(text.contains("D") && !text.contains("Unknown"));
 }

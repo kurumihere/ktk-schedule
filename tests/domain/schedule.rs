@@ -159,7 +159,7 @@ fn digital_environment_schedule_and_seroval_decoding_are_supported() {
         false,
         TZ.with_ymd_and_hms(2026, 10, 26, 8, 0, 0).unwrap(),
     );
-    assert!(rendered.contains("СГ.02 Ин. язык в ПД"));
+    assert!(rendered.contains(" | Ин. язык в ПД [ПЗ]"), "{rendered}");
     assert!(rendered.contains("Бородина Наталья Владимировна"));
     assert!(rendered.contains("18А"));
     assert!(rendered.contains("08:40 - 09:50"));

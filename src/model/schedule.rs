@@ -9,6 +9,12 @@ pub fn parse_digital_schedule(value: &Value) -> Result<(Vec<ScheduleDay>, Refere
     }
 }
 
+fn pair_type_id(value: &Value) -> Option<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_str()?.trim().parse().ok())
+}
+
 /// Parse a decoded digital week: lessons plus the halls, pair types and bell presets it uses.
 pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
     let days_raw = root
@@ -78,18 +84,24 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
     }
 
     let mut types = HashMap::new();
+    let mut billing_types = HashMap::new();
     if let Some(pt_list) = refs_obj
         .and_then(|r| r.get("pairTypes"))
         .and_then(Value::as_array)
     {
         for pt in pt_list {
-            if let Some(id) = pt.get("id").and_then(Value::as_i64) {
+            if let Some(id) = pt.get("id").and_then(pair_type_id) {
                 let name = pt
                     .get("name")
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string();
-                types.insert(id, PairType { id, name });
+                if let Some(code) = pt.get("billingType").and_then(Value::as_str) {
+                    billing_types.insert(id, code);
+                }
+                if !name.trim().is_empty() {
+                    types.insert(id, PairType { id, name });
+                }
             }
         }
     }
@@ -192,10 +204,7 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string();
-                let pair_type = lesson
-                    .get("pairTypeId")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
+                let pair_type = lesson.get("pairTypeId").and_then(pair_type_id).unwrap_or(0);
                 let sheet = lesson.get("journalId").and_then(Value::as_i64).unwrap_or(0);
                 let appraisal = lesson
                     .get("assessment")
@@ -219,6 +228,13 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
                     mark,
                     extended_data: ExtendedData {
                         pair_type,
+                        billing_type: lesson
+                            .get("billingType")
+                            .and_then(Value::as_str)
+                            .filter(|code| !code.is_empty())
+                            .or_else(|| billing_types.get(&pair_type).copied())
+                            .unwrap_or_default()
+                            .to_owned(),
                         remote: remote_halls.contains(&auditorium_id),
                         has_homework: lesson
                             .get("hasHomework")

@@ -6,18 +6,45 @@ pub struct Assets {
     pub documents: HashMap<i64, Document>,
 }
 
+fn discipline_name(name: &str) -> &str {
+    static PREFIX: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)^(?:МДК|ПМ|ОПД?|ОУД|ООД|ОД|ОГСЭ|СГ|ЕН|УП|ПП)\.?\s*(?:[0-9]+(?:\.[0-9]+)*\.?)?(?:\s*[-:–—]\s*|\s+|$)",
+        ).unwrap()
+    });
+    let name = name.trim();
+    PREFIX
+        .find(name)
+        .map(|m| name[m.end()..].trim_start())
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(name)
+}
+
+fn billing_label(code: &str) -> Option<&str> {
+    match code {
+        "Theoretical" => Some(tr!(LESSON_THEORY)),
+        "Practice" => Some(tr!(LESSON_PRACTICE)),
+        "IndependentWork" => Some(tr!(LESSON_INDEPENDENT)),
+        _ => None,
+    }
+}
+
 fn lesson_label(name: &str) -> &str {
     let name = name.trim();
     match name.to_lowercase().as_str() {
         "теоретическое занятие" | "теория" => tr!(LESSON_THEORY),
-        "практическое занятие" | "практика" => tr!(LESSON_PRACTICE),
-        "лабораторная работа" | "лабораторное занятие" => {
+        "практическое задание" | "практическая работа" | "практическое занятие" | "практика" =>
+        {
+            tr!(LESSON_PRACTICE)
+        }
+        "лабораторная" | "лабораторная работа" | "лабораторное занятие" =>
+        {
             tr!(LESSON_LAB)
         }
         "лекция" => tr!(LESSON_LECTURE),
-        "экзамен" => tr!(LESSON_EXAM),
+        "экзамен" | "экзамен по модулю" => tr!(LESSON_EXAM),
         "зачет" | "зачёт" => tr!(LESSON_CREDIT),
-        "дифференцированный зачет" | "дифференцированный зачёт" =>
+        "дифф. зачёт" | "дифф. зачет" | "дифференцированный зачет" | "дифференцированный зачёт" =>
         {
             tr!(LESSON_GRADED_CREDIT)
         }
@@ -160,13 +187,18 @@ fn render_day(
             {
                 write!(out, " [{}]", if sub == "left" { 1 } else { 2 }).unwrap();
             }
-            writeln!(out, " | {}", s.discipline).unwrap();
+            write!(out, " | {}", discipline_name(&s.discipline)).unwrap();
             let kind = refs
                 .types
                 .get(&s.extended_data.pair_type)
                 .map(|t| lesson_label(&t.name))
-                .filter(|name| !name.is_empty());
-            write_time(&mut out, slot, kind);
+                .filter(|name| !name.is_empty())
+                .or_else(|| billing_label(&s.extended_data.billing_type));
+            if let Some(kind) = kind {
+                write!(out, " [{kind}]").unwrap();
+            }
+            out.push('\n');
+            write_time(&mut out, slot);
             if matches!(audience, Audience::Private { teacher: false, .. }) {
                 write_assessment(&mut out, s.appraisal, s.mark);
             }
@@ -252,13 +284,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn discipline_codes_are_removed_only_before_a_title() {
+        assert_eq!(
+            discipline_name("УП.01 Учебная практика"),
+            "Учебная практика"
+        );
+        for title in [
+            "МДК.01.02 Веб",
+            "МДК 01.02. Веб",
+            "ОП.03 - Веб",
+            "МДК Веб",
+            "ПМ.01 Веб",
+        ] {
+            assert_eq!(discipline_name(title), "Веб");
+        }
+        for title in [
+            "МДК.01.02",
+            "Операционные системы",
+            "Основы МДК",
+            "3D-моделирование",
+        ] {
+            assert_eq!(discipline_name(title), title);
+        }
+    }
+
+    #[test]
     fn lesson_labels_preserve_unrecognized_names() {
         use crate::i18n::Language;
         Language::Ru.sync_scope(|| {
-            assert_eq!(lesson_label(" Теоретическое занятие "), "Теория");
-            assert_eq!(lesson_label("ПРАКТИЧЕСКОЕ ЗАНЯТИЕ"), "Практика");
-            assert_eq!(lesson_label("Дифференцированный зачет"), "Дифф. зачёт");
-            assert_eq!(lesson_label("Экзамен по модулю"), "Экзамен по модулю");
+            assert_eq!(lesson_label(" Теоретическое занятие "), "Т");
+            assert_eq!(lesson_label("ПРАКТИЧЕСКОЕ ЗАНЯТИЕ"), "ПЗ");
+            assert_eq!(lesson_label("Дифференцированный зачет"), "ДЗ");
+            assert_eq!(lesson_label("Экзамен по модулю"), "Э");
+            assert_eq!(lesson_label("Проект"), "Проект");
         });
         Language::En.sync_scope(|| {
             assert_eq!(lesson_label("Экзамен"), "Exam");
