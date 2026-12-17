@@ -144,7 +144,7 @@ fn student_schedule_text_is_preserved() {
     );
     assert_eq!(
         text,
-        "Сегодня | 01.09.2026\n1 пара | 08:00 - 09:30\nИдёт 1-я пара, осталось 1 ч\n\n1 пара [90 мин] | Математика [ПЗ]\n08:00 - 09:30\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
+        "Сегодня | 01.09.2026\n1 пара | 08:00 - 09:30\nИдёт 1-я пара, осталось 1 ч\n\n1 пара [90 мин] | Математика [ ПЗ ]\n08:00 - 09:30\nОценка: 5+\nИванов И. И.\nКабинет: 301\nЗадание: Решить пример\nВебинар: https://example.test/lesson\n1 файл\n- task.pdf"
     );
 }
 
@@ -436,9 +436,9 @@ fn lesson_type_prefers_reference_name_and_falls_back_to_billing_type() {
         &refs,
         TZ.with_ymd_and_hms(2026, 9, 1, 8, 30, 0).unwrap(),
     );
-    assert!(text.contains("A [Л]"), "{text}");
-    assert!(text.contains("B [ПЗ]"), "{text}");
-    assert!(text.contains("C [СР]"), "{text}");
+    assert!(text.contains("A [ Л ]"), "{text}");
+    assert!(text.contains("B [ ПЗ ]"), "{text}");
+    assert!(text.contains("C [ СР ]"), "{text}");
     assert!(text.contains("D") && !text.contains("Unknown"));
 }
 

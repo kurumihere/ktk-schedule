@@ -194,7 +194,7 @@ fn render_day(
                 .filter(|name| !name.is_empty())
                 .or_else(|| billing_label(&s.extended_data.billing_type));
             if let Some(kind) = kind {
-                write!(out, " [{kind}]").unwrap();
+                write!(out, " [ {kind} ]").unwrap();
             }
             out.push('\n');
             write_time(&mut out, slot);
