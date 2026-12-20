@@ -3,7 +3,8 @@ use chrono::NaiveDate;
 use ktk_schedule::{
     model::{View, Week},
     workspace::{
-        Candidates, DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_STUDENT_HOMEWORK, script_urls,
+        Candidates, DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_STUDENT_HOMEWORK, ServerFn,
+        script_urls,
     },
 };
 use std::sync::atomic::Ordering;
@@ -166,10 +167,13 @@ async fn concurrent_loads_share_one_request_and_one_schedule_allocation() {
 #[test]
 fn discovery_ignores_external_scripts() {
     let urls = script_urls(
-        "<script src='/main.js'></script><script src='https://foreign.test/app.js'></script> './chunk.js'",
+        "<script src='/main.js'></script><script src='https://foreign.test/app.js'></script> './chunk.js' <link rel='modulepreload' href='/preload.js'><script src='/main.js'></script>",
         &"https://college.test/".parse().unwrap(),
     );
-    assert_eq!(urls.len(), 2);
+    assert_eq!(
+        urls.iter().map(|u| u.path()).collect::<Vec<_>>(),
+        ["/main.js", "/preload.js"]
+    );
 }
 
 #[tokio::test]
@@ -310,47 +314,47 @@ async fn file_redirect_loops_are_bounded() {
 }
 
 #[test]
-fn digital_environment_server_functions_are_dynamically_parsed_from_scripts() {
+fn discovery_matches_handlers_to_query_keys_and_sign_in_policy() {
+    let mut candidates = Candidates::default();
+    let mut js = format!(
+        "p=G({{accessPolicy:M.signIn}}),a=W({{method:`POST`}}).middleware([p]).handler(U(`{:064x}`));",
+        1
+    );
+    let queries = [
+        (ServerFn::Student, "ownStudentWeek"),
+        (ServerFn::Teacher, "ownTeacherWeek"),
+        (ServerFn::Group, "groupWeek"),
+        (ServerFn::StudentHomework, "ownStudentLessonHomework"),
+        (ServerFn::StudentWebinar, "ownStudentLessonWebinar"),
+    ];
+    for (n, (_, key)) in queries.iter().enumerate() {
+        let args = if n >= 3 { "{signal:e}" } else { "" };
+        js.push_str(&format!("f{n}=W({{method:`GET`}}).middleware([b,p]).handler(U(`{:064x}`));queryKey:X.{key}(e,t),queryFn:({args})=>f{n}({{data:t}});", n+2));
+    }
+    candidates.add(&js);
+    assert_eq!(
+        candidates.path(ServerFn::SignIn).unwrap(),
+        format!("/_serverFn/{:064x}", 1)
+    );
+    for (n, (function, _)) in queries.into_iter().enumerate() {
+        assert_eq!(
+            candidates.path(function).unwrap(),
+            format!("/_serverFn/{:064x}", n + 2)
+        );
+    }
+}
+
+#[test]
+fn discovery_rejects_ambiguous_and_unrelated_handlers() {
     let mut c = Candidates::default();
-    let js = r#"
-        var signIn = createServerFn("POST", "/_serverFn/1111111111111111111111111111111111111111111111111111111111111111", {
-            validator: (d) => ({ collegeId: d.collegeId, password: d.password, fingerprint: d.fingerprint })
-        });
-        var getStudentSchedule = createServerFn("GET", "/_serverFn/2222222222222222222222222222222222222222222222222222222222222222", {
-            validator: (d) => ({ weekStart: d.weekStart })
-        });
-        var getTeacherSchedule = createServerFn("GET", "/_serverFn/3333333333333333333333333333333333333333333333333333333333333333", {
-            validator: (d) => ({ weekStart: d.weekStart }),
-            scope: "teacher"
-        });
-        var getGroupSchedule = createServerFn("GET", "/_serverFn/4444444444444444444444444444444444444444444444444444444444444444", {
-            validator: (d) => ({ groupId: d.groupId, weekStart: d.weekStart })
-        });
-        var logout = createServerFn("POST", "/_serverFn/5555555555555555555555555555555555555555555555555555555555555555", {
-            handler: () => revokeSession()
-        });
-    "#;
-    c.add(js);
-    assert_eq!(
-        c.digital_sign_in.as_deref(),
-        Some("/_serverFn/1111111111111111111111111111111111111111111111111111111111111111")
-    );
-    assert_eq!(
-        c.digital_student_schedule.as_deref(),
-        Some("/_serverFn/2222222222222222222222222222222222222222222222222222222222222222")
-    );
-    assert_eq!(
-        c.digital_teacher_schedule.as_deref(),
-        Some("/_serverFn/3333333333333333333333333333333333333333333333333333333333333333")
-    );
-    assert_eq!(
-        c.digital_group_schedule.as_deref(),
-        Some("/_serverFn/4444444444444444444444444444444444444444444444444444444444444444")
-    );
-    assert_eq!(
-        c.digital_logout.as_deref(),
-        Some("/_serverFn/5555555555555555555555555555555555555555555555555555555555555555")
-    );
+    c.add("collegeId fingerprint weekStart groupId");
+    c.add(&format!("x=W({{method:`POST`}}).middleware([p]).handler(U(`{:064x}`));queryKey:X.groupWeek(e),queryFn:()=>x({{data:e}})",1));
+    assert!(c.path(ServerFn::SignIn).is_none());
+    assert!(c.path(ServerFn::Group).is_none());
+    for id in [1, 2] {
+        c.add(&format!("x=W({{method:`GET`}}).middleware([p]).handler(U(`{id:064x}`));queryKey:X.groupWeek(e),queryFn:()=>x({{data:e}})"));
+    }
+    assert!(c.path(ServerFn::Group).is_none());
 }
 
 #[tokio::test]

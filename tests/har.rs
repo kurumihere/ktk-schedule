@@ -1,6 +1,9 @@
 //! Optional replay of local HAR fixtures.
 use base64::Engine;
-use ktk_schedule::{model::*, workspace::Candidates};
+use ktk_schedule::{
+    model::*,
+    workspace::{Candidates, ServerFn},
+};
 use serde_json::Value;
 
 #[tokio::test]
@@ -84,17 +87,17 @@ async fn replay_captured_digital_environment_without_contacting_college() -> any
     // Only captured bundles can contribute to endpoint discovery.
     let mut verified_functions = Vec::new();
     for (name, discovered, observed) in [
-        ("sign-in", &scripts.digital_sign_in, &sign_in),
+        ("sign-in", scripts.path(ServerFn::SignIn), &sign_in),
         (
             "personal schedule",
-            &scripts.digital_student_schedule,
+            scripts.path(ServerFn::Student),
             &personal,
         ),
-        ("group schedule", &scripts.digital_group_schedule, &group),
+        ("group schedule", scripts.path(ServerFn::Group), &group),
     ] {
         let Some(path) = observed else { continue };
         if script_text.contains(path.trim_start_matches("/_serverFn/")) {
-            assert_eq!(discovered, observed, "{name} server function");
+            assert_eq!(discovered, observed.as_deref(), "{name} server function");
             verified_functions.push(name);
         }
     }

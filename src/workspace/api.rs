@@ -15,8 +15,8 @@ pub(super) struct Endpoints {
 
 macro_rules! server_functions {
     ($($name:ident => $method:ident, $path:ident, $slot:ident;)+) => {
-        #[derive(Clone, Copy, Debug)]
-        pub(super) enum ServerFn { $($name,)+ }
+        #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+        pub enum ServerFn { $($name,)+ }
 
         impl ServerFn {
             fn method(self) -> Method {
@@ -51,33 +51,14 @@ impl ServerFn {
     fn can_rediscover(self) -> bool {
         matches!(
             self,
-            Self::SignIn | Self::Student | Self::Teacher | Self::Group | Self::Logout
+            Self::SignIn
+                | Self::Student
+                | Self::Teacher
+                | Self::Group
+                | Self::StudentHomework
+                | Self::StudentWebinar
         )
     }
-
-    fn discovered(self, candidates: &Candidates) -> Option<&String> {
-        match self {
-            Self::SignIn => candidates.digital_sign_in.as_ref(),
-            Self::Student => candidates.digital_student_schedule.as_ref(),
-            Self::Teacher => candidates.digital_teacher_schedule.as_ref(),
-            Self::Group => candidates.digital_group_schedule.as_ref(),
-            Self::Logout => candidates.digital_logout.as_ref(),
-            // Discovery cannot distinguish these endpoints.
-            Self::StudentHomework
-            | Self::StudentWebinar
-            | Self::GroupHomework
-            | Self::GroupWebinar => None,
-        }
-    }
-}
-
-#[derive(Clone, Default)]
-pub struct Candidates {
-    pub digital_sign_in: Option<String>,
-    pub digital_student_schedule: Option<String>,
-    pub digital_teacher_schedule: Option<String>,
-    pub digital_group_schedule: Option<String>,
-    pub digital_logout: Option<String>,
 }
 
 pub const DEFAULT_DIGITAL_SIGN_IN: &str =
@@ -166,18 +147,12 @@ impl Workspace {
             Err(error) if rediscover(&error) && function.can_rediscover() => error,
             result => return result,
         };
-        let Ok(candidates) = self.discover(true).await else {
+        let Some(found) = self.discover(function).await.filter(|found| *found != path) else {
             return Err(error);
         };
-        let Some(found) = function
-            .discovered(&candidates)
-            .filter(|found| **found != path)
-            .cloned()
-        else {
-            return Err(error);
-        };
+        let result = self.call_once(function, &found, fields).await?;
         tracing::info!(function = ?function, "server function moved; using rediscovered address");
-        *function.slot(&mut *self.endpoints.write().await) = found.clone();
-        self.call_once(function, &found, fields).await
+        *function.slot(&mut *self.endpoints.write().await) = found;
+        Ok(result)
     }
 }

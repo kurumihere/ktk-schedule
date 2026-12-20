@@ -8,11 +8,8 @@ use reqwest::{
 };
 use serde_json::Value;
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    sync::{
-        Arc, PoisonError,
-        atomic::{AtomicU64, Ordering},
-    },
+    collections::{HashMap, HashSet},
+    sync::{Arc, PoisonError},
     time::Duration,
 };
 use tokio::{
@@ -21,8 +18,6 @@ use tokio::{
 };
 
 pub const FILE_LIMIT: usize = 50 * 1024 * 1024;
-const MAX_SCRIPTS: usize = 64;
-const MAX_CANDIDATES: usize = 128;
 
 #[derive(Debug)]
 pub struct ApiError(pub Option<StatusCode>);
@@ -95,12 +90,10 @@ impl Site {
     }
 }
 
-/// Discovery results are the same for every account, so one crawl serves all sessions.
-/// `generation` lets a session that saw a stale address force exactly one fresh crawl.
 #[derive(Default)]
 struct Discovery {
-    generation: u64,
-    candidates: Option<Candidates>,
+    checked: Option<std::time::Instant>,
+    candidates: Candidates,
 }
 
 const MAX_LESSON_EXTRAS: usize = 40;
@@ -123,7 +116,6 @@ pub struct Workspace {
     base: Url,
     permits: Arc<Semaphore>,
     discovery: Arc<Mutex<Discovery>>,
-    discovery_seen: AtomicU64,
     endpoints: RwLock<Endpoints>,
     /// References accumulated across weeks.
     digital_refs: RwLock<Arc<ReferenceData>>,
@@ -143,7 +135,6 @@ impl Workspace {
             base: site.base.clone(),
             permits: site.permits.clone(),
             discovery: site.discovery.clone(),
-            discovery_seen: AtomicU64::new(0),
             endpoints: RwLock::default(),
             digital_refs: RwLock::default(),
             digital_files: std::sync::Mutex::default(),
@@ -163,5 +154,5 @@ mod http;
 mod schedule;
 
 pub use api::*;
-pub use discovery::script_urls;
+pub use discovery::{Candidates, script_urls};
 use http::{ensure_status, http_client};

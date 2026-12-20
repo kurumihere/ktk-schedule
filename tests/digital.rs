@@ -154,7 +154,8 @@ async fn moved_server_functions_are_rediscovered_once_for_every_session() {
         .await;
     Mock::given(path("/static/assets/app.js"))
         .respond_with(ResponseTemplate::new(200).set_body_string(format!(
-            r#"var s=createServerFn({{method:"GET"}}).validator(e=>({{weekStart:e.weekStart}})).handler(r("{moved}"));"#
+            r#"s=W({{method:`GET`}}).middleware([i]).handler(U(`{}`)),queryKey:X.ownStudentWeek(e,t),queryFn:()=>s({{data:t}})"#,
+            moved.strip_prefix("/_serverFn/").unwrap()
         )))
         .mount(&digital.server)
         .await;
