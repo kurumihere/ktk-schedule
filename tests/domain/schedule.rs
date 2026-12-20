@@ -283,3 +283,44 @@ fn schedule_scopes_preserve_existing_storage_keys() {
     assert_eq!(v.scope(&a), ScheduleScope::Group(270));
     assert_eq!(a.schedule_key(v.scope(&a)), "group:270");
 }
+
+#[test]
+fn nested_pair_types_supply_names_and_missing_billing_types() {
+    let (days, refs) = digital_week(&json!({
+        "references": {"pairTypes": {
+            "revision": "test",
+            "records": {"items": [
+                {"id": 5, "name": "Лекция", "billingType": "Theoretical"},
+                {"id": "6", "name": "Практика", "billingType": "Practice"}
+            ]}
+        }},
+        "days": [{"date": "2026-12-14", "pages": [{"pairs": [
+            {"pairNumber": 1, "lesson": {"disciplineShortName": "A", "pairTypeId": "5"}},
+            {"pairNumber": 2, "lesson": {"disciplineShortName": "B", "pairTypeId": 6, "billingType": "IndependentWork"}}
+        ]}]}]
+    })).unwrap();
+    assert_eq!(refs.types.len(), 2);
+    assert_eq!(refs.types[&5].name, "Лекция");
+    assert_eq!(refs.types[&6].name, "Практика");
+    let lessons = &days[0].subjects;
+    assert_eq!(lessons[0].extended_data.billing_type, "Theoretical");
+    assert_eq!(lessons[1].extended_data.billing_type, "IndependentWork");
+}
+
+#[test]
+fn invalid_reference_rows_do_not_hide_valid_lessons() {
+    let (days, refs) = digital_week(&json!({
+        "references": {
+            "teachers": [null, {"id":"t", "surname":"Иванов", "name":"Иван", "patronymic":null}],
+            "auditoriums": [{}, {"auditoriumId":7, "code":"Д", "buildingShortCode":null}],
+            "pairTypes": {"records":{"items":[{"id":"invalid"}, {"id":5, "name":"Лекция"}]}}
+        },
+        "days":[{"date":"2026-12-14", "pages":[{"pairs":[
+            {"pairNumber":1, "lesson":{"disciplineShortName":"A","teacherId":"t","auditoriumId":7,"pairTypeId":5}}
+        ]}]}]
+    })).unwrap();
+    let lesson = &days[0].subjects[0];
+    assert_eq!(lesson.teacher, "Иванов Иван");
+    assert!(lesson.extended_data.remote);
+    assert_eq!(refs.types[&5].name, "Лекция");
+}

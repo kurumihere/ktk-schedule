@@ -15,6 +15,46 @@ fn pair_type_id(value: &Value) -> Option<i64> {
         .or_else(|| value.as_str()?.trim().parse().ok())
 }
 
+#[derive(Deserialize)]
+struct Teacher<'a> {
+    id: &'a str,
+    surname: Option<&'a str>,
+    name: Option<&'a str>,
+    patronymic: Option<&'a str>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Auditorium<'a> {
+    auditorium_id: i64,
+    code: Option<&'a str>,
+    building_short_code: Option<&'a str>,
+    variant: Option<&'a str>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LessonType<'a> {
+    #[serde(deserialize_with = "type_id")]
+    id: i64,
+    name: Option<&'a str>,
+    billing_type: Option<&'a str>,
+}
+
+fn type_id<'de, D: Deserializer<'de>>(data: D) -> Result<i64, D::Error> {
+    pair_type_id(&Value::deserialize(data)?)
+        .ok_or_else(|| serde::de::Error::custom("invalid pair type id"))
+}
+
+// One malformed reference must not hide the rest of the timetable.
+fn records<'a, T: Deserialize<'a>>(value: &'a Value) -> impl Iterator<Item = T> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| T::deserialize(row).ok())
+}
+
 /// Parse a decoded digital week: lessons plus the halls, pair types and bell presets it uses.
 pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
     let days_raw = root
@@ -22,87 +62,55 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
         .and_then(Value::as_array)
         .ok_or_else(|| anyhow::anyhow!("digital schedule missing days array"))?;
 
-    let refs_obj = root.get("references");
+    let refs = &root["references"];
     let mut teachers = HashMap::new();
-    if let Some(t_list) = refs_obj
-        .and_then(|r| r.get("teachers"))
-        .and_then(Value::as_array)
-    {
-        for t in t_list {
-            if let Some(id) = t.get("id").and_then(Value::as_str) {
-                let s = t.get("surname").and_then(Value::as_str).unwrap_or_default();
-                let n = t.get("name").and_then(Value::as_str).unwrap_or_default();
-                let p = t
-                    .get("patronymic")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let full = format!("{s} {n} {p}").trim().to_string();
-                teachers.insert(id.to_string(), full);
-            }
-        }
+    for teacher in records::<Teacher>(&refs["teachers"]) {
+        let surname = teacher.surname.unwrap_or_default();
+        let name = teacher.name.unwrap_or_default();
+        let patronymic = teacher.patronymic.unwrap_or_default();
+        let full = format!("{surname} {name} {patronymic}");
+        teachers.insert(teacher.id, full.trim().to_owned());
     }
 
     let mut halls = HashMap::new();
     let mut remote_halls = HashSet::new();
-    if let Some(a_list) = refs_obj
-        .and_then(|r| r.get("auditoriums"))
-        .and_then(Value::as_array)
-    {
-        for a in a_list {
-            if let Some(id) = a.get("auditoriumId").and_then(Value::as_i64) {
-                let code = a
-                    .get("code")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string();
-                let b_code = a
-                    .get("buildingShortCode")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .trim();
-                let is_virtual =
-                    a.get("variant").and_then(Value::as_str) == Some("virtual") || code == "Д";
-                if is_virtual {
-                    remote_halls.insert(id);
-                }
-                let (number, building) = if is_virtual {
-                    ("Дистанционно".to_string(), String::new())
-                } else {
-                    (code, b_code.to_string())
-                };
-                halls.insert(
-                    id,
-                    Hall {
-                        id,
-                        number,
-                        building,
-                    },
-                );
-            }
-        }
+    for room in records::<Auditorium>(&refs["auditoriums"]) {
+        let id = room.auditorium_id;
+        let code = room.code.unwrap_or_default().trim();
+        let (number, building) = if room.variant == Some("virtual") || code == "Д" {
+            remote_halls.insert(id);
+            ("Дистанционно", "")
+        } else {
+            (code, room.building_short_code.unwrap_or_default().trim())
+        };
+        halls.insert(
+            id,
+            Hall {
+                id,
+                number: number.into(),
+                building: building.into(),
+            },
+        );
     }
 
     let mut types = HashMap::new();
     let mut billing_types = HashMap::new();
-    if let Some(pt_list) = refs_obj
-        .and_then(|r| r.get("pairTypes"))
-        .and_then(Value::as_array)
-    {
-        for pt in pt_list {
-            if let Some(id) = pt.get("id").and_then(pair_type_id) {
-                let name = pt
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                if let Some(code) = pt.get("billingType").and_then(Value::as_str) {
-                    billing_types.insert(id, code);
-                }
-                if !name.trim().is_empty() {
-                    types.insert(id, PairType { id, name });
-                }
-            }
+    let catalog = &refs["pairTypes"];
+    // The site returns either a versioned catalog or a plain list.
+    let items = catalog.pointer("/records/items").unwrap_or(catalog);
+    for kind in records::<LessonType>(items) {
+        let id = kind.id;
+        if let Some(code) = kind.billing_type {
+            billing_types.insert(id, code);
+        }
+        if let Some(name) = kind.name.filter(|name| !name.trim().is_empty()) {
+            types.insert(
+                id,
+                PairType {
+                    id,
+                    name: name.into(),
+                },
+            );
         }
     }
 
