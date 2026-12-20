@@ -31,6 +31,7 @@ pub const HELP_NOTIFICATIONS: &str = "Уведомления\n/notify_on 07:30 |
 pub const SUB_ONE: &str = "1 подгруппа";
 pub const SUB_TWO: &str = "2 подгруппа";
 pub const SUB_BOTH: &str = "обе подгруппы";
+pub const PERSONAL_SCHEDULE: &str = "Личное расписание";
 pub const BOTH: &str = "Обе";
 pub const TODAY: &str = "Сегодня";
 pub const REFRESH: &str = "Обновить";

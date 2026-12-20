@@ -223,19 +223,25 @@ impl App {
                 view.select_date(date);
                 view.screen = Screen::Schedule;
             }
-            "schedule:subgroup:left" | "schedule:subgroup:right" | "schedule:subgroup:all" => {
+            "schedule:subgroup:left"
+            | "schedule:subgroup:right"
+            | "schedule:subgroup:all"
+            | "schedule:subgroup:personal" => {
                 if teacher || (view.group.is_none() && account.group_id.is_none()) {
                     return Ok(CallbackOutcome::Done);
                 }
-                view.show_all = data.ends_with(":all");
-                if !view.show_all {
-                    view.subgroup = if data.ends_with(":right") {
-                        "right"
-                    } else {
-                        "left"
+                match data {
+                    "schedule:subgroup:left" => view.subgroup = "left".into(),
+                    "schedule:subgroup:right" => view.subgroup = "right".into(),
+                    "schedule:subgroup:personal" => {
+                        if view.group.is_some() {
+                            return Ok(CallbackOutcome::Done);
+                        }
+                        view.subgroup.clone_from(&account.personal_subgroup);
                     }
-                    .into();
+                    _ => (),
                 }
+                view.show_all = data.ends_with(":all");
                 if view.group.is_none() {
                     self.storage
                         .set_subgroup(account.id, &view.subgroup, view.show_all)

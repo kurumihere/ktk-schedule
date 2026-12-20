@@ -193,7 +193,7 @@ async fn account_action(
             return notification_menu(app, &mut a, message, action).await;
         }
         "menu:subgroup" if a.group_id.is_some() => {
-            let keyboard = Keyboard::new(vec![
+            let mut rows = vec![
                 vec![
                     button(
                         selected(
@@ -214,22 +214,30 @@ async fn account_action(
                     selected(a.show_all, crate::messages::BOTH),
                     "menu:subgroup:all",
                 )],
-                back("menu:settings"),
-            ]);
+            ];
+            if a.personal_subgroup.is_empty() && (a.show_all || !a.subgroup.is_empty()) {
+                rows.push(vec![button(
+                    crate::messages::PERSONAL_SCHEDULE,
+                    "menu:subgroup:personal",
+                )]);
+            }
+            rows.push(back("menu:settings"));
+            let keyboard = Keyboard::new(rows);
             app.panel(id, message, "Выбор подгруппы", keyboard).await?;
             return Ok(());
         }
-        "menu:subgroup:left" | "menu:subgroup:right" | "menu:subgroup:all"
+        "menu:subgroup:left"
+        | "menu:subgroup:right"
+        | "menu:subgroup:all"
+        | "menu:subgroup:personal"
             if a.group_id.is_some() =>
         {
             a.show_all = action.ends_with(":all");
-            if !a.show_all {
-                a.subgroup = if action.ends_with(":left") {
-                    "left"
-                } else {
-                    "right"
-                }
-                .into();
+            match action {
+                "menu:subgroup:left" => a.subgroup = "left".into(),
+                "menu:subgroup:right" => a.subgroup = "right".into(),
+                "menu:subgroup:personal" => a.subgroup.clone_from(&a.personal_subgroup),
+                _ => (),
             }
             app.storage
                 .set_subgroup(id, &a.subgroup, a.show_all)

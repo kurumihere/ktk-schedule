@@ -1490,3 +1490,46 @@ async fn change_alerts_report_the_last_lesson_disappearing_and_returning_once() 
     assert!(saved.stale);
     assert_eq!(saved.days[1].subjects.len(), 1);
 }
+
+#[tokio::test]
+async fn unknown_subgroup_can_return_to_personal_lessons_from_schedule_and_settings() {
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let original = View::own(&account, date());
+    assert!(account.personal_subgroup.is_empty());
+    app.storage.save_view(42, 100, &original).await.unwrap();
+
+    for action in ["schedule:subgroup:left", "menu:subgroup:all"] {
+        handle_callback(app.clone(), callback(42, 100, action))
+            .await
+            .unwrap();
+        let selected = app.storage.account(42).await.unwrap().unwrap();
+        assert_ne!(View::own(&selected, date()), original);
+        let reset = if action.starts_with("menu:") {
+            handle_callback(app.clone(), callback(42, 100, "menu:subgroup"))
+                .await
+                .unwrap();
+            "menu:subgroup:personal"
+        } else {
+            "schedule:subgroup:personal"
+        };
+        assert!(
+            last_edit(&server).await["reply_markup"]
+                .to_string()
+                .contains(reset)
+        );
+        handle_callback(app.clone(), callback(42, 100, reset))
+            .await
+            .unwrap();
+        let panel = last_edit(&server).await;
+        assert!(!panel["reply_markup"].to_string().contains(reset));
+        if reset == "schedule:subgroup:personal" {
+            assert!(panel["text"].as_str().unwrap().contains("Personal"));
+        }
+        let saved = app.storage.account(42).await.unwrap().unwrap();
+        assert_eq!(View::own(&saved, date()), original);
+        assert_eq!(app.storage.view(42, 100).await.unwrap().unwrap(), original);
+    }
+}

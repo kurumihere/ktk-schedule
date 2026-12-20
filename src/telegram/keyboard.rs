@@ -53,7 +53,17 @@ pub fn schedule_keyboard(
             button(crate::messages::OTHER_GROUP, "schedule:group:select"),
         ]);
     } else {
-        rows.push(vec![button("Расписание группы", "schedule:group:select")]);
+        let mut row = vec![button("Расписание группы", "schedule:group:select")];
+        if !teacher && !is_personal && account.personal_subgroup.is_empty() {
+            row.insert(
+                0,
+                button(
+                    crate::messages::PERSONAL_SCHEDULE,
+                    "schedule:subgroup:personal",
+                ),
+            );
+        }
+        rows.push(row);
     }
     if !teacher && (view.group.is_some() || account.group_id.is_some()) {
         rows.push(vec![
