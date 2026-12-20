@@ -1419,3 +1419,62 @@ async fn missing_group_keeps_personal_access_without_implicit_group_requests() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn change_alerts_report_the_last_lesson_disappearing_and_returning_once() {
+    use ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT;
+    use wiremock::{Mock, ResponseTemplate, matchers::path};
+
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = app(&college, &server).await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let view = View::own(&account, date());
+    app.storage.set_alerts(42, true).await.unwrap();
+    app.check_changes(42, date()).await.unwrap();
+    assert_eq!(
+        app.load(&account, &view, true).await.unwrap().days[1]
+            .subjects
+            .len(),
+        1
+    );
+
+    let mut week = digital_week("2026-08-31", "Personal", "middle", "269");
+    let mock = |week: &Value| {
+        Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+            .respond_with(ResponseTemplate::new(200).set_body_json(seroval(week)))
+            .with_priority(1)
+    };
+    let mut missing = week.clone();
+    missing["result"]["days"] = json!([]);
+    mock(&missing).up_to_n_times(1).mount(&college.server).await;
+    app.check_changes(42, date()).await.unwrap();
+    assert!(sent_messages(&server).await.is_empty());
+
+    week["result"]["days"][1]["pages"][0]["pairs"] = json!([]);
+    mock(&week).up_to_n_times(3).mount(&college.server).await;
+    for _ in 0..2 {
+        app.check_changes(42, date()).await.unwrap();
+    }
+    let messages = sent_messages(&server).await;
+    assert_eq!(messages.len(), 1);
+    let text = messages[0]["text"].as_str().unwrap();
+    assert!(text.contains("01.09.2026") && text.contains("Стало: Нет занятия"));
+    assert!(
+        app.load(&account, &view, false).await.unwrap().days[1]
+            .subjects
+            .is_empty()
+    );
+
+    for _ in 0..2 {
+        app.check_changes(42, date()).await.unwrap();
+    }
+    let messages = sent_messages(&server).await;
+    assert_eq!(messages.len(), 2);
+    assert!(
+        messages[1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Было: Нет занятия")
+    );
+}

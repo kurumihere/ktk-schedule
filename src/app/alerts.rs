@@ -142,8 +142,9 @@ impl App {
                     continue;
                 }
                 let current = lessons(&day, &account, &view, &refs);
-                // An unpublished day can be indistinguishable from a day off.
-                if current.is_empty() {
+                // Ignore empty days until we have seen lessons for that date.
+                // Missing dates keep their previous snapshot.
+                if current.is_empty() && !old.contains_key(&date) {
                     continue;
                 }
                 if old.get(&date).is_some_and(|saved| *saved != current) {
