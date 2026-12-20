@@ -196,6 +196,52 @@ async fn inline_results_pick_a_day_with_the_asked_one_last() {
 }
 
 #[tokio::test]
+async fn offline_group_views_keep_their_headers_on_empty_weeks_and_sundays() {
+    use ktk_schedule::messages::{NO_PAIRS_THIS_WEEK, STALE_SCHEDULE};
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let mut view = View::own(&account, date());
+    view.group = Some(270);
+    view.subgroup = "left".into();
+    app.storage
+        .save_schedule(42, "group:270", &view.week().to_string(), &[])
+        .await
+        .unwrap();
+    college.offline.store(true, Ordering::SeqCst);
+
+    for (day, body) in [
+        (date(), NO_PAIRS_THIS_WEEK),
+        (
+            date() + chrono::Days::new(5),
+            "06.09.2026\n\nПар нет, выходной.",
+        ),
+    ] {
+        view.select_date(day);
+        let loaded = app.load(&account, &view, false).await.unwrap();
+        let (text, files) = app
+            .render_schedule_content(&account, &view, &loaded)
+            .await
+            .unwrap();
+        assert_eq!(files, 0);
+        assert_eq!(text, format!("{STALE_SCHEDULE}\n\nГруппа 270\n\n{body}"));
+
+        handle_inline(
+            app.clone(),
+            inline(42, &format!("270 1 {}", day.format("%d.%m.%Y"))),
+        )
+        .await
+        .unwrap();
+        let answer = inline_answer(&server).await;
+        assert_eq!(
+            answer["results"][0]["input_message_content"]["message_text"],
+            format!("{STALE_SCHEDULE}\n\nГруппа 270 | 1 подгруппа\n\n{body}")
+        );
+    }
+}
+
+#[tokio::test]
 async fn inline_query_without_a_session_offers_the_private_chat() {
     let college = College::start(false).await;
     let server = telegram_server().await;

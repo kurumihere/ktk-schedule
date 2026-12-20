@@ -110,15 +110,11 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
 
 async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     let loaded = app.load(a, view, false).await?;
-    let Some(session) = loaded.session else {
+    let Some(session) = &loaded.session else {
         app.send(a.id, crate::messages::FILES_OFFLINE).await?;
         return Ok(());
     };
-    let Some(day) = loaded
-        .days
-        .iter()
-        .find(|d| day_date(&d.date, app.config.timezone) == Some(view.date))
-    else {
+    let Some(day) = app.selected_day(&loaded, view.date) else {
         return Ok(());
     };
     let is_personal = view.scope(a) == ScheduleScope::Student;
@@ -142,7 +138,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     }
     app.send(a.id, list.trim_end()).await?;
     stream::iter(ids.into_iter().map(|id| {
-        let (session, caption) = (&session, &caption);
+        let caption = &caption;
         async move {
             let work = async {
                 let _permit = app.downloads.acquire().await?;

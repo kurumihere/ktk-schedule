@@ -1,5 +1,23 @@
 use super::*;
 
+impl Loaded {
+    fn no_pairs(&self, date: NaiveDate, today: NaiveDate) -> String {
+        if self.days.is_empty() && date.weekday() != chrono::Weekday::Sun {
+            crate::messages::NO_PAIRS_THIS_WEEK.into()
+        } else {
+            render::no_pairs(date, date == today)
+        }
+    }
+
+    fn with_header(&self, header: String, mut text: String) -> String {
+        if self.stale {
+            return format!("{}\n\n{header}{text}", crate::messages::STALE_SCHEDULE);
+        }
+        text.insert_str(0, &header);
+        text
+    }
+}
+
 impl App {
     pub(super) async fn persist_week(
         &self,
@@ -334,7 +352,7 @@ impl App {
         }
     }
 
-    pub(super) fn selected_day<'a>(
+    pub(crate) fn selected_day<'a>(
         &self,
         loaded: &'a Loaded,
         date: NaiveDate,
@@ -355,7 +373,7 @@ impl App {
         let teacher = !account.teacher_hash.is_empty();
         let is_personal = view.scope(account) == ScheduleScope::Student;
         let mut file_count = 0;
-        let mut text = match self.selected_day(loaded, view.date) {
+        let text = match self.selected_day(loaded, view.date) {
             Some(day) if !non_school_day_scoped(day, view, teacher, is_personal) => {
                 let subjects = visible_subjects_scoped(day, view, teacher, is_personal);
                 let refs = self
@@ -381,18 +399,10 @@ impl App {
                 }
                 render::schedule(day, view, &refs, &assets, teacher, is_personal, now)
             }
-            _ if loaded.days.is_empty() && view.date.weekday() != chrono::Weekday::Sun => {
-                crate::messages::NO_PAIRS_THIS_WEEK.into()
-            }
-            _ => render::no_pairs(view.date, now.date_naive() == view.date),
+            _ => loaded.no_pairs(view.date, now.date_naive()),
         };
-        if let Some(group) = view.group {
-            text = format!("{}{text}", render::group_header(group));
-        }
-        if loaded.stale {
-            text = format!("{}\n\n{text}", crate::messages::STALE_SCHEDULE);
-        }
-        Ok((text, file_count))
+        let header = view.group.map(render::group_header).unwrap_or_default();
+        Ok((loaded.with_header(header, text), file_count))
     }
 
     /// Inline results use group data and exclude private details.
@@ -410,16 +420,9 @@ impl App {
             Some(day) if !non_school_day_scoped(day, view, false, false) => {
                 render::shared_schedule(day, view, refs, now)
             }
-            _ if loaded.days.is_empty() && view.date.weekday() != chrono::Weekday::Sun => {
-                crate::messages::NO_PAIRS_THIS_WEEK.into()
-            }
-            _ => render::no_pairs(view.date, now.date_naive() == view.date),
+            _ => loaded.no_pairs(view.date, now.date_naive()),
         };
-        let mut text = format!("{}{text}", render::shared_header(group, view));
-        if loaded.stale {
-            text = format!("{}\n\n{text}", crate::messages::STALE_SCHEDULE);
-        }
-        Ok(text)
+        Ok(loaded.with_header(render::shared_header(group, view), text))
     }
 
     pub async fn show_loaded(
