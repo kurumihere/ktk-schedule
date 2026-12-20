@@ -316,6 +316,12 @@ mod app {
         let telegram = telegram_server().await;
         let app = digital_app(&digital, &telegram, ":memory:").await;
         let account = app.sign_in(42, "1000204", "secret").await.unwrap();
+        let mut view = today_view(&app, &account);
+        view.group = Some(270);
+        app.load(&account, &view, false).await.unwrap();
+        let mut other_week = view.clone();
+        other_week.date += chrono::Duration::days(7);
+        app.load(&account, &other_week, false).await.unwrap();
         Mock::given(path(ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP))
             .respond_with(ResponseTemplate::new(403))
             .up_to_n_times(1)
@@ -336,17 +342,32 @@ mod app {
             .with_priority(1)
             .mount(&digital.server)
             .await;
-        let mut view = today_view(&app, &account);
-        view.group = Some(270);
         let homework = ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_HOMEWORK;
         let before = digital.requests_to(homework).await.len();
-        let error = app.load(&account, &view, false).await.err().unwrap();
+        let error = app.load(&account, &view, true).await.err().unwrap();
+        assert_eq!(
+            ktk_schedule::app::failure(&error),
+            ktk_schedule::messages::NO_ACCESS
+        );
+        for week in [view.week(), other_week.week()] {
+            assert!(
+                app.storage
+                    .schedule(42, "group:270", &week.to_string())
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
         assert!(!login_required(&error), "{error:#}");
         assert_eq!(digital.requests_to(homework).await.len(), before);
         assert_eq!(
             app.storage.session(42).await.unwrap().unwrap().cookie,
             "education_system_auth_session=S8"
         );
+        let group = ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP;
+        let requests = digital.requests_to(group).await.len();
+        app.load(&account, &other_week, false).await.unwrap();
+        assert_eq!(digital.requests_to(group).await.len(), requests + 1);
         app.load(&account, &view, false).await.unwrap();
     }
 

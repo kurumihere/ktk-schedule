@@ -291,6 +291,8 @@ pub enum CallbackOutcome {
 pub fn failure(error: &anyhow::Error) -> &'static str {
     if login_required(error) {
         crate::messages::LOGIN_AGAIN
+    } else if workspace::unauthorized(error) {
+        crate::messages::NO_ACCESS
     } else {
         crate::messages::SCHEDULE_FAILED
     }

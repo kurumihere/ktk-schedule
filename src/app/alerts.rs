@@ -123,10 +123,8 @@ impl App {
             permit.finish(result.is_ok() || result.as_ref().is_err_and(workspace::unauthorized));
             let days = match result {
                 Err(error) if workspace::unauthorized(&error) => {
-                    if !scope.starts_with("group:") || !self.session_alive(&account, &session).await
-                    {
-                        self.forget_session(id).await;
-                    }
+                    self.session_survives_denial(&account, &session, &scope)
+                        .await?;
                     return Ok(());
                 }
                 other => other?,

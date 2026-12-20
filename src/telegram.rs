@@ -69,6 +69,7 @@ async fn run_handler(
         Ok(Ok(())) => return Ok(()),
         Ok(Err(error)) if delivery_blocked(&error) => return Ok(()),
         Ok(Err(error)) if login_required(&error) => crate::messages::LOGIN_AGAIN,
+        Ok(Err(error)) if crate::workspace::unauthorized(&error) => crate::messages::NO_ACCESS,
         Ok(Err(error)) => {
             tracing::warn!(chat_id = id, %error, "telegram handler failed");
             fallback

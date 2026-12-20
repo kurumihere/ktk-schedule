@@ -1,6 +1,31 @@
 use super::*;
 
 impl App {
+    pub(super) async fn session_survives_denial(
+        &self,
+        account: &Account,
+        session: &Session,
+        scope: &str,
+    ) -> Result<bool> {
+        let id = account.id;
+        if scope.starts_with("group:") {
+            // Access applies to the whole group, including previously cached weeks.
+            let group = scope.to_owned();
+            self.schedules
+                .invalidate_entries_if(move |(user, _, cached, _), _| {
+                    *user == id && cached == &group
+                })
+                .map_err(|e| anyhow!("{e}"))?;
+            self.storage.delete_schedules(id, scope).await?;
+            if self.session_alive(account, session).await {
+                self.persist_cookies(id, session).await;
+                return Ok(true);
+            }
+        }
+        self.forget_session(id).await;
+        Ok(false)
+    }
+
     pub async fn load(&self, account: &Account, view: &View, refresh: bool) -> Result<Loaded> {
         let scope = view.scope(account);
         let session = self.session(account).await?;
@@ -62,13 +87,13 @@ impl App {
                 });
             }
             Err(error) if workspace::unauthorized(&error) => {
-                let personal = scope == "personal" || scope.starts_with("teacher:");
-                if personal || !self.session_alive(account, &session).await {
-                    self.forget_session(account.id).await;
+                if !self
+                    .session_survives_denial(account, &session, &scope)
+                    .await?
+                {
                     return Err(LoginRequired.into());
                 }
-                self.persist_cookies(account.id, &session).await;
-                unshare(error)
+                return Err(unshare(error));
             }
             Err(error) => unshare(error),
         };

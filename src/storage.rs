@@ -340,6 +340,15 @@ impl Storage {
         Ok(())
     }
 
+    pub(crate) async fn delete_schedules(&self, id: i64, scope: &str) -> Result<()> {
+        sqlx::query("DELETE FROM schedules WHERE user_id = ? AND scope = ?")
+            .bind(id)
+            .bind(scope)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn schedule(
         &self,
         id: i64,
