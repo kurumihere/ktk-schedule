@@ -1,6 +1,27 @@
 use super::*;
 
 impl App {
+    pub(super) async fn persist_week(
+        &self,
+        id: i64,
+        scope: &str,
+        week: &str,
+        cached: &mut CachedWeek,
+    ) {
+        if cached.dirty {
+            match self
+                .storage
+                .save_schedule(id, scope, week, &cached.days)
+                .await
+            {
+                Ok(()) => cached.dirty = false,
+                Err(error) => {
+                    tracing::warn!(user_id = id, %error, "could not persist schedule cache")
+                }
+            }
+        }
+    }
+
     pub(super) async fn session_survives_denial(
         &self,
         account: &Account,
@@ -27,18 +48,21 @@ impl App {
     }
 
     pub async fn load(&self, account: &Account, view: &View, refresh: bool) -> Result<Loaded> {
+        self.load_schedule(account, view, refresh, false).await
+    }
+
+    pub(crate) async fn load_schedule(
+        &self,
+        account: &Account,
+        view: &View,
+        refresh: bool,
+        inline: bool,
+    ) -> Result<Loaded> {
         let scope = view.scope(account);
         let session = self.session(account).await?;
         let key = (account.id, session.generation, scope.clone(), view.week());
         if refresh {
             self.schedules.invalidate(&key).await;
-        }
-        if let Some(days) = self.schedules.get(&key).await {
-            return Ok(Loaded {
-                days,
-                session: Some(session),
-                stale: false,
-            });
         }
         let week = view.week().to_string();
         let client = &session.client;
@@ -53,7 +77,7 @@ impl App {
                     .ok_or_else(|| anyhow!("workspace is temporarily unavailable"))?;
                 let result = tokio::time::timeout(
                     Duration::from_secs(45),
-                    client.schedule(group, requested, &scope),
+                    client.timetable(group, requested, &scope),
                 )
                 .await
                 .map_err(anyhow::Error::from)
@@ -62,19 +86,31 @@ impl App {
                 permit
                     .finish(result.is_ok() || result.as_ref().is_err_and(workspace::unauthorized));
                 let days = result?;
-                if !days.is_empty()
-                    && let Err(error) = self
-                        .storage
-                        .save_schedule(account.id, &scope, &week, &days)
-                        .await
-                {
-                    tracing::warn!(user_id = account.id, error = %error, "could not persist schedule cache");
-                }
-                Ok::<_, anyhow::Error>(Arc::new(days))
+                Ok::<_, anyhow::Error>(Arc::new(Mutex::new(CachedWeek::new(days))))
             })
             .await;
         let failure = match result {
-            Ok(days) => {
+            Ok(cached) => {
+                let mut cached = cached.lock().await;
+                if account.teacher_hash.is_empty() {
+                    let include = |day: &ScheduleDay, subject: &Subject| {
+                        (inline || day_date(&day.date, self.config.timezone) == Some(view.date))
+                            && visible(subject, view, false, scope == "personal")
+                    };
+                    client
+                        .lesson_extras(
+                            &mut cached,
+                            scope.strip_prefix("group:"),
+                            &week,
+                            !inline,
+                            include,
+                        )
+                        .await;
+                }
+                self.persist_week(account.id, &scope, &week, &mut cached)
+                    .await;
+                let days = cached.days.clone();
+                drop(cached);
                 // Empty weeks may still be awaiting publication.
                 if days.iter().all(|d| d.subjects.is_empty()) {
                     self.schedules.invalidate(&key).await;

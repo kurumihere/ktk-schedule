@@ -295,7 +295,7 @@ mod app {
     }
 
     #[tokio::test]
-    async fn subgroup_lookup_only_fetches_homework_for_the_displayed_week() {
+    async fn subgroup_lookup_skips_homework() {
         let digital = Digital::start(false, "middle").await;
         let telegram = telegram_server().await;
         let app = digital_app(&digital, &telegram, ":memory:").await;
@@ -304,11 +304,7 @@ mod app {
         let tasks = digital
             .requests_to(ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_HOMEWORK)
             .await;
-        assert_eq!(tasks.len(), 1);
-        assert_eq!(
-            server_fn_data(&tasks[0])["weekStart"],
-            ktk_schedule::model::week_start(app.now().date_naive()).to_string()
-        );
+        assert!(tasks.is_empty());
     }
 
     #[tokio::test]

@@ -129,7 +129,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
             view.subgroup = subgroup.into();
         }
     }
-    let loaded = app.load(&account, &view, false).await?;
+    let loaded = app.load_schedule(&account, &view, false, true).await?;
     // Place the requested day closest to the input field.
     let tz = app.config.timezone;
     let mut dates: Vec<NaiveDate> = loaded

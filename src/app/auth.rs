@@ -55,17 +55,13 @@ impl App {
             && account.teacher_hash.is_empty()
             && days.iter().any(|d| !d.subjects.is_empty())
         {
-            if let Err(error) = self
-                .storage
-                .save_schedule(id, "personal", &week.start.to_string(), &days)
-                .await
-            {
-                tracing::warn!(user_id = id, error = %error, "could not persist schedule cache");
-            }
+            let mut cached = CachedWeek::new(days);
+            self.persist_week(id, "personal", &week.start.to_string(), &mut cached)
+                .await;
             self.schedules
                 .insert(
                     (id, session.generation, "personal".into(), week.start),
-                    Arc::new(days),
+                    Arc::new(Mutex::new(cached)),
                 )
                 .await;
         }
@@ -85,12 +81,9 @@ impl App {
             for offset in [0, 7] {
                 let week = shift(today, offset).map(Week::new);
                 let Ok(week) = week else { break };
-                let result = if offset == 0 {
-                    client.schedule(group, week, "personal").await
-                } else {
-                    client.timetable(group, week, "personal").await
+                let Ok(days) = client.timetable(group, week, "personal").await else {
+                    break;
                 };
-                let Ok(days) = result else { break };
                 let detected = infer_subgroup(&days);
                 if offset == 0 {
                     this_week = Some((week, days));

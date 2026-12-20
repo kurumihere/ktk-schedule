@@ -1308,3 +1308,47 @@ async fn exact_notification_time_rejects_invalid_input_and_survives_toggling() {
             .contains("07:43")
     );
 }
+
+#[tokio::test]
+async fn inline_skips_homework_and_private_views_only_load_the_selected_subgroup() {
+    use ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP;
+    use wiremock::{Mock, ResponseTemplate, matchers::path};
+    let college = College::start(false).await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let mut week = digital_week("2026-08-31", "Math", "left", "270");
+    let pairs = &mut week["result"]["days"][1]["pages"][0]["pairs"];
+    let mut right = pairs[0].clone();
+    right["lesson"]["subgroup"] = json!("right");
+    right["lesson"]["journalId"] = json!(9);
+    pairs.as_array_mut().unwrap().push(right);
+    Mock::given(path(DEFAULT_DIGITAL_GROUP))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&week)))
+        .with_priority(1)
+        .mount(&college.server)
+        .await;
+    let requested = || async {
+        college
+            .server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.query().is_some())
+            .filter_map(|r| server_fn_data(r)["journalId"].as_i64())
+            .collect::<Vec<_>>()
+    };
+    handle_inline(app.clone(), inline(42, "270 1 01.09.2026"))
+        .await
+        .unwrap();
+    assert!(requested().await.is_empty());
+    let mut view = View::own(&account, date());
+    view.group = Some(270);
+    view.subgroup = "left".into();
+    app.load(&account, &view, false).await.unwrap();
+    assert_eq!(requested().await, [7]);
+    view.subgroup = "right".into();
+    app.load(&account, &view, false).await.unwrap();
+    assert_eq!(requested().await, [7, 9]);
+}

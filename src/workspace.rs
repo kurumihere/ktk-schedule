@@ -156,3 +156,4 @@ mod schedule;
 pub use api::*;
 pub use discovery::{Candidates, script_urls};
 use http::{ensure_status, http_client};
+pub(crate) use schedule::CachedWeek;

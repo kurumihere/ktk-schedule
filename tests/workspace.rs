@@ -449,3 +449,91 @@ async fn notification_waits_for_publication_and_then_marks_delivery() {
     );
     assert_eq!(telegram.received_requests().await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn navigating_days_fetches_only_missing_homework_and_refresh_reloads_it() {
+    let college = College::start(false).await;
+    let app = app(&college, &telegram_server().await).await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let mut data = digital_week("2026-08-31", "Math", "middle", "269");
+    data["result"]["days"][1]["pages"][0]["pairs"][0]["lesson"]["journalId"] = 8.into();
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&data)))
+        .with_priority(1)
+        .mount(&college.server)
+        .await;
+    let monday = View::own(&account, week().start);
+    let tuesday = View::own(&account, week().start + chrono::Days::new(1));
+    let first = app.load(&account, &monday, true).await.unwrap();
+    assert_eq!(first.days[0].subjects[0].extra_data.homework.files, [10]);
+    assert!(
+        first.days[1].subjects[0]
+            .extra_data
+            .homework
+            .files
+            .is_empty()
+    );
+    let both = app.load(&account, &tuesday, false).await.unwrap();
+    for day in both.days.iter() {
+        assert_eq!(day.subjects[0].extra_data.homework.files, [10]);
+    }
+    app.load(&account, &monday, false).await.unwrap();
+    app.load(&account, &tuesday, true).await.unwrap();
+    let ids: Vec<_> = college
+        .server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path() == DEFAULT_DIGITAL_STUDENT_HOMEWORK)
+        .map(|r| server_fn_data(r)["journalId"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, [7, 8, 8]);
+}
+
+#[tokio::test]
+async fn slow_homework_keeps_the_timetable_and_completed_webinar() {
+    use ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_WEBINAR;
+    use std::time::Duration;
+    let college = College::start(false).await;
+    let app = app(&college, &telegram_server().await).await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let view = View::own(&account, week().start);
+    let mut data = digital_week("2026-08-31", "Math", "middle", "269");
+    data["result"]["references"]["auditoriums"][0]["variant"] = "virtual".into();
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&data)))
+        .with_priority(1)
+        .mount(&college.server)
+        .await;
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT_HOMEWORK))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&college.server)
+        .await;
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT_WEBINAR))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(
+            &serde_json::json!({"result":{"webinar":"https://meet.example/day"}}),
+        )))
+        .mount(&college.server)
+        .await;
+    let loaded = tokio::time::timeout(Duration::from_secs(7), app.load(&account, &view, true))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!loaded.stale);
+    let homework = &loaded.days[0].subjects[0].extra_data.homework;
+    assert_eq!(
+        homework.webinar.as_deref(),
+        Some("https://meet.example/day")
+    );
+    assert!(homework.task.is_none());
+    let retry = app.load(&account, &view, false).await.unwrap();
+    let homework = &retry.days[0].subjects[0].extra_data.homework;
+    assert_eq!(homework.task.as_deref(), Some("Do it"));
+    assert_eq!(
+        homework.webinar.as_deref(),
+        Some("https://meet.example/day")
+    );
+}

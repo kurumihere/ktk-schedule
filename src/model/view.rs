@@ -101,7 +101,7 @@ pub fn subgroup_label(value: &str) -> &'static str {
     }
 }
 
-fn visible(subject: &Subject, view: &View, teacher: bool, is_personal: bool) -> bool {
+pub(crate) fn visible(subject: &Subject, view: &View, teacher: bool, is_personal: bool) -> bool {
     teacher
         || is_personal
         || view.show_all

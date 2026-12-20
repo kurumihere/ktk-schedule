@@ -1,14 +1,42 @@
 use super::*;
 
+#[derive(Clone, Copy, Hash, Eq, PartialEq)]
+enum Extra {
+    Homework(i64),
+    Webinar(i64),
+}
+
+#[derive(Default)]
+pub(crate) struct CachedWeek {
+    pub days: Arc<Vec<ScheduleDay>>,
+    fetched: HashSet<Extra>,
+    pub dirty: bool,
+}
+
+impl CachedWeek {
+    pub fn new(days: Vec<ScheduleDay>) -> Self {
+        Self {
+            dirty: !days.is_empty(),
+            days: Arc::new(days),
+            ..Self::default()
+        }
+    }
+}
+
 impl Workspace {
     pub async fn schedule(&self, group: i64, week: Week, scope: &str) -> Result<Vec<ScheduleDay>> {
-        let mut days = self.timetable(group, week, scope).await?;
+        let mut cached = CachedWeek::new(self.timetable(group, week, scope).await?);
         if !scope.starts_with("teacher:") && self.teacher.is_empty() {
-            let group = scope.starts_with("group:").then(|| group.to_string());
-            self.lesson_extras(&mut days, group.as_deref(), &week.start.to_string())
-                .await;
+            self.lesson_extras(
+                &mut cached,
+                scope.strip_prefix("group:"),
+                &week.start.to_string(),
+                true,
+                |_, _| true,
+            )
+            .await;
         }
-        Ok(days)
+        Ok(Arc::unwrap_or_clone(cached.days))
     }
 
     pub(crate) async fn timetable(
@@ -41,70 +69,79 @@ impl Workspace {
         Ok(days)
     }
 
-    /// Load optional assignments and webinars independently of the timetable.
-    async fn lesson_extras(&self, days: &mut [ScheduleDay], group: Option<&str>, week_start: &str) {
-        // A journal can appear in several slots. Each endpoint counts once per journal.
-        let mut wanted = HashMap::new();
-        let mut remaining = MAX_LESSON_EXTRAS;
-        for subject in days.iter().flat_map(|day| &day.subjects) {
-            let journal = subject.extra_data.sheet;
-            let info = &subject.extended_data;
-            if journal <= 0 || !(info.has_homework || info.remote) {
-                continue;
-            }
-            let (homework, webinar) = wanted.entry(journal).or_insert((false, false));
-            if info.has_homework && !*homework {
-                *homework = true;
-                remaining -= 1;
-            }
-            if remaining > 0 && info.remote && !*webinar {
-                *webinar = true;
-                remaining -= 1;
-            }
-            if remaining == 0 {
-                break;
+    /// Keep completed requests when a slow lesson exceeds the shared time budget.
+    pub(crate) async fn lesson_extras(
+        &self,
+        week: &mut CachedWeek,
+        group: Option<&str>,
+        week_start: &str,
+        homework: bool,
+        visible: impl Fn(&ScheduleDay, &Subject) -> bool,
+    ) {
+        let mut wanted = HashSet::new();
+        'days: for day in week.days.iter() {
+            for subject in &day.subjects {
+                let id = subject.extra_data.sheet;
+                if id <= 0 || !visible(day, subject) {
+                    continue;
+                }
+                let info = &subject.extended_data;
+                for (needed, extra) in [
+                    (homework && info.has_homework, Extra::Homework(id)),
+                    (info.remote, Extra::Webinar(id)),
+                ] {
+                    if needed && !week.fetched.contains(&extra) {
+                        wanted.insert(extra);
+                        if wanted.len() == MAX_LESSON_EXTRAS {
+                            break 'days;
+                        }
+                    }
+                }
             }
         }
-        let results = stream::iter(wanted.into_iter().map(|(journal, (homework, webinar))| async move {
-            let (task, link) = tokio::join!(
-                async {
-                    if !homework {
-                        return None;
-                    }
-                    self.lesson_homework(journal, group, week_start)
-                        .await
-                        .inspect_err(|e| tracing::debug!(journal, error = %e, "lesson task unavailable"))
-                        .ok()
-                        .flatten()
-                },
-                async {
-                    if !webinar {
-                        return None;
-                    }
-                    self.lesson_webinar(journal, group, week_start)
-                        .await
-                        .inspect_err(|e| tracing::debug!(journal, error = %e, "lesson webinar unavailable"))
-                        .ok()
-                        .flatten()
+        let mut requests = stream::iter(wanted)
+            .map(|extra| async move {
+                let result = match extra {
+                    Extra::Homework(id) => self.lesson_homework(id, group, week_start).await,
+                    Extra::Webinar(id) => self.lesson_webinar(id, group, week_start).await,
+                };
+                (extra, result)
+            })
+            .buffer_unordered(4);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        let mut results = HashMap::new();
+        while let Ok(Some((extra, result))) =
+            tokio::time::timeout_at(deadline, requests.next()).await
+        {
+            match result {
+                Ok(value) => {
+                    results.insert(extra, value);
                 }
-            );
-            (journal, (task, link))
-        }))
-        .buffer_unordered(4)
-        .collect::<HashMap<_, _>>()
-        .await;
-        for subject in days.iter_mut().flat_map(|day| &mut day.subjects) {
-            let Some((task, link)) = results.get(&subject.extra_data.sheet) else {
-                continue;
-            };
-            let homework = &mut subject.extra_data.homework;
-            if subject.extended_data.has_homework
-                && let Some(task) = task
-            {
-                homework.clone_from(task);
+                Err(error) => tracing::debug!(%error, "lesson details unavailable"),
             }
-            if subject.extended_data.remote {
-                homework.webinar.clone_from(link);
+        }
+        week.fetched.extend(results.keys().copied());
+        if results.values().all(Option::is_none) {
+            return;
+        }
+        week.dirty = true;
+        for subject in Arc::make_mut(&mut week.days)
+            .iter_mut()
+            .flat_map(|day| &mut day.subjects)
+        {
+            let id = subject.extra_data.sheet;
+            let data = &mut subject.extra_data.homework;
+            if subject.extended_data.has_homework
+                && let Some(Some(task)) = results.get(&Extra::Homework(id))
+            {
+                let webinar = data.webinar.take();
+                data.clone_from(task);
+                data.webinar = webinar;
+            }
+            if subject.extended_data.remote
+                && let Some(Some(link)) = results.get(&Extra::Webinar(id))
+            {
+                data.webinar.clone_from(&link.webinar);
             }
         }
     }
@@ -216,7 +253,7 @@ impl Workspace {
         journal: i64,
         group: Option<&str>,
         week_start: &str,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<Homework>> {
         let value = self
             .lesson_call(
                 ServerFn::StudentWebinar,
@@ -230,7 +267,10 @@ impl Workspace {
             .then(|| value["webinar"].as_str().map(str::trim))
             .flatten()
             .filter(|s| !s.is_empty())
-            .map(Into::into))
+            .map(|url| Homework {
+                webinar: Some(url.into()),
+                ..Homework::default()
+            }))
     }
 
     pub async fn references(&self) -> Arc<ReferenceData> {

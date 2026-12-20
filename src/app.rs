@@ -5,7 +5,7 @@ use crate::{
     render::{self, Assets},
     storage::{Account, Storage},
     telegram,
-    workspace::{self, Site, Workspace},
+    workspace::{self, CachedWeek, Site, Workspace},
 };
 use anyhow::{Result, anyhow};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -89,7 +89,7 @@ pub struct App {
     pub bot: Telegram,
     pub bot_username: String,
     sessions: Cache<i64, Arc<Session>>,
-    schedules: Cache<ScheduleKey, Arc<Vec<ScheduleDay>>>,
+    schedules: Cache<ScheduleKey, Arc<Mutex<CachedWeek>>>,
     pub downloads: Semaphore,
     limits: std::sync::Mutex<HashMap<(i64, bool), RateWindow>>,
     circuit: crate::resilience::Circuit,
