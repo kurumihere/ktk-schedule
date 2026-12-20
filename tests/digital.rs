@@ -515,6 +515,47 @@ mod app {
     }
 
     #[tokio::test]
+    async fn change_alerts_announce_expiry_once_before_the_morning_notification() {
+        let digital = Digital::start(false, "left").await;
+        let telegram = telegram_server().await;
+        let app = digital_app(&digital, &telegram, ":memory:").await;
+        app.sign_in(42, "1000204", "secret").await.unwrap();
+        app.storage.set_alerts(42, true).await.unwrap();
+        app.storage.set_notify(42, true).await.unwrap();
+        digital.dead.lock().unwrap().insert("S1".into());
+
+        let today = app.now().date_naive();
+        app.check_changes(42, today).await.unwrap();
+        assert_eq!(
+            sent_texts(&telegram).await,
+            [ktk_schedule::messages::LOGIN_AGAIN]
+        );
+        app.check_changes(42, today).await.unwrap();
+        app.notify_one(42, today).await.unwrap();
+        assert_eq!(sent_texts(&telegram).await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn change_alerts_keep_a_live_session_when_group_access_is_denied() {
+        let digital = Digital::start(false, "left").await;
+        let telegram = telegram_server().await;
+        let app = digital_app(&digital, &telegram, ":memory:").await;
+        app.sign_in(42, "1000204", "secret").await.unwrap();
+        app.storage.set_alerts(42, true).await.unwrap();
+        app.storage.set_subgroup(42, "right", false).await.unwrap();
+        Mock::given(path(ktk_schedule::workspace::DEFAULT_DIGITAL_GROUP))
+            .respond_with(ResponseTemplate::new(403))
+            .with_priority(1)
+            .expect(1)
+            .mount(&digital.server)
+            .await;
+
+        app.check_changes(42, app.now().date_naive()).await.unwrap();
+        assert!(app.storage.has_session(42).await.unwrap());
+        assert!(sent_texts(&telegram).await.is_empty());
+    }
+
+    #[tokio::test]
     async fn a_session_that_ended_overnight_is_announced_once() {
         let digital = Digital::start(false, "left").await;
         let telegram = telegram_server().await;

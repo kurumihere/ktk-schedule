@@ -126,8 +126,12 @@ impl App {
             permit.finish(result.is_ok() || result.as_ref().is_err_and(workspace::unauthorized));
             let days = match result {
                 Err(error) if workspace::unauthorized(&error) => {
-                    self.session_survives_denial(&account, &session, scope)
-                        .await?;
+                    if !self
+                        .session_survives_denial(&account, &session, scope)
+                        .await?
+                    {
+                        self.send(id, crate::messages::LOGIN_AGAIN).await?;
+                    }
                     return Ok(());
                 }
                 other => other?,
