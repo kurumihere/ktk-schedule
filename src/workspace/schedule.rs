@@ -14,6 +14,18 @@ pub(crate) struct CachedWeek {
 }
 
 impl CachedWeek {
+    fn missing_homework(&self, subject: &Subject) -> bool {
+        let id = subject.extra_data.sheet;
+        id > 0 && subject.extended_data.has_homework && !self.fetched.contains(&Extra::Homework(id))
+    }
+
+    pub fn needs_saved_homework(&self) -> bool {
+        self.days
+            .iter()
+            .flat_map(|day| &day.subjects)
+            .any(|s| self.missing_homework(s))
+    }
+
     // Keep saved assignments out of live and inline responses.
     pub fn offline_snapshot(&self, previous: Vec<ScheduleDay>) -> Arc<Vec<ScheduleDay>> {
         let mut days = self.days.clone();
@@ -22,13 +34,10 @@ impl CachedWeek {
                 continue;
             };
             for (j, subject) in day.subjects.iter().enumerate() {
-                let id = subject.extra_data.sheet;
-                if id <= 0
-                    || !subject.extended_data.has_homework
-                    || self.fetched.contains(&Extra::Homework(id))
-                {
+                if !self.missing_homework(subject) {
                     continue;
                 }
+                let id = subject.extra_data.sheet;
                 if let Some(old) = saved.subjects.iter().find(|s| s.extra_data.sheet == id) {
                     let task = &mut Arc::make_mut(&mut days)[i].subjects[j].extra_data.homework;
                     let webinar = task.webinar.take();

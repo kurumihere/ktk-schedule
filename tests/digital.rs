@@ -384,6 +384,48 @@ mod app {
     }
 
     #[tokio::test]
+    async fn a_complete_refresh_replaces_an_unreadable_offline_week() {
+        let digital = Digital::start(false, "left").await;
+        let telegram = telegram_server().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("bot.sqlite3");
+        let path = db_path.to_str().unwrap();
+        let app = digital_app(&digital, &telegram, path).await;
+        let account = app.sign_in(42, "1000204", "secret").await.unwrap();
+        let view = View::own(&account, week().start);
+        Mock::given(wiremock::matchers::path(
+            ktk_schedule::workspace::DEFAULT_DIGITAL_STUDENT_HOMEWORK,
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(seroval(&json!({
+            "result": {"homework": {"task": "Read"}}
+        }))))
+        .mount(&digital.server)
+        .await;
+        app.load(&account, &view, true).await.unwrap();
+        let db = sqlx::SqlitePool::connect(path).await.unwrap();
+        let start = view.week().to_string();
+        let update = sqlx::query("UPDATE schedules SET data = 'unreadable' WHERE user_id = 42 AND scope = 'personal' AND week = ?")
+            .bind(&start).execute(&db).await.unwrap();
+        assert_eq!(update.rows_affected(), 1);
+        let fresh = app.load(&account, &view, true).await.unwrap();
+        assert_eq!(
+            fresh.days[0].subjects[0]
+                .extra_data
+                .homework
+                .task
+                .as_deref(),
+            Some("Read")
+        );
+        let saved = app
+            .storage
+            .schedule(42, "personal", &start)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved, *fresh.days);
+    }
+
+    #[tokio::test]
     async fn restored_references_are_written_only_after_changes() {
         let digital = Digital::start(false, "left").await;
         let telegram = telegram_server().await;

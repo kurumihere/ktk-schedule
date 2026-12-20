@@ -26,25 +26,29 @@ impl App {
         week: &str,
         cached: &mut CachedWeek,
     ) {
-        if cached.dirty {
-            let key = account.schedule_key(scope);
-            let previous = match self.storage.schedule(account.id, &key, week).await {
-                Ok(days) => days.unwrap_or_default(),
+        if !cached.dirty {
+            return;
+        }
+        let key = account.schedule_key(scope);
+        let mut snapshot = cached.days.clone();
+        if cached.needs_saved_homework() {
+            match self.storage.schedule(account.id, &key, week).await {
+                Ok(Some(previous)) => snapshot = cached.offline_snapshot(previous),
+                Ok(None) => (),
                 Err(error) => {
                     tracing::warn!(user_id = account.id, %error, "could not read saved schedule");
                     return;
                 }
-            };
-            let snapshot = cached.offline_snapshot(previous);
-            match self
-                .storage
-                .save_schedule(account.id, &key, week, &snapshot)
-                .await
-            {
-                Ok(()) => cached.dirty = false,
-                Err(error) => {
-                    tracing::warn!(user_id = account.id, %error, "could not persist schedule cache")
-                }
+            }
+        }
+        match self
+            .storage
+            .save_schedule(account.id, &key, week, &snapshot)
+            .await
+        {
+            Ok(()) => cached.dirty = false,
+            Err(error) => {
+                tracing::warn!(user_id = account.id, %error, "could not persist schedule cache")
             }
         }
     }
