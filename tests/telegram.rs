@@ -1108,6 +1108,18 @@ async fn returning_to_own_group_preserves_saved_subgroup_preferences() {
         view.group = Some(270);
         view.subgroup = "left".into();
         app.storage.save_view(42, 100, &view).await.unwrap();
+        handle_callback(app.clone(), callback(42, 100, "schedule:subgroup:right"))
+            .await
+            .unwrap();
+        let other = app.storage.view(42, 100).await.unwrap().unwrap();
+        assert_eq!(other.group, Some(270));
+        assert_eq!(other.subgroup, "right");
+        assert!(!other.show_all);
+        assert!(
+            !last_edit(&server).await["reply_markup"]
+                .to_string()
+                .contains("schedule:subgroup:personal")
+        );
         handle_callback(app.clone(), callback(42, 100, "schedule:my"))
             .await
             .unwrap();
@@ -1501,12 +1513,16 @@ async fn unknown_subgroup_can_return_to_personal_lessons_from_schedule_and_setti
     assert!(account.personal_subgroup.is_empty());
     app.storage.save_view(42, 100, &original).await.unwrap();
 
-    for action in ["schedule:subgroup:left", "menu:subgroup:all"] {
+    for (action, subgroup, show_all) in [
+        ("schedule:subgroup:left", "left", false),
+        ("menu:subgroup:all", "", true),
+    ] {
         handle_callback(app.clone(), callback(42, 100, action))
             .await
             .unwrap();
         let selected = app.storage.account(42).await.unwrap().unwrap();
-        assert_ne!(View::own(&selected, date()), original);
+        assert_eq!(selected.subgroup, subgroup);
+        assert_eq!(selected.show_all, show_all);
         let reset = if action.starts_with("menu:") {
             handle_callback(app.clone(), callback(42, 100, "menu:subgroup"))
                 .await

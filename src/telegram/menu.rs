@@ -193,28 +193,8 @@ async fn account_action(
             return notification_menu(app, &mut a, message, action).await;
         }
         "menu:subgroup" if a.group_id.is_some() => {
-            let mut rows = vec![
-                vec![
-                    button(
-                        selected(
-                            !a.show_all && a.subgroup == "left",
-                            crate::messages::SUB_ONE,
-                        ),
-                        "menu:subgroup:left",
-                    ),
-                    button(
-                        selected(
-                            !a.show_all && a.subgroup == "right",
-                            crate::messages::SUB_TWO,
-                        ),
-                        "menu:subgroup:right",
-                    ),
-                ],
-                vec![button(
-                    selected(a.show_all, crate::messages::BOTH),
-                    "menu:subgroup:all",
-                )],
-            ];
+            let [left, right, both] = keyboard::subgroup_buttons("menu", &a.subgroup, a.show_all);
+            let mut rows = vec![vec![left, right], vec![both]];
             if a.personal_subgroup.is_empty() && (a.show_all || !a.subgroup.is_empty()) {
                 rows.push(vec![button(
                     crate::messages::PERSONAL_SCHEDULE,
@@ -226,19 +206,14 @@ async fn account_action(
             app.panel(id, message, "Выбор подгруппы", keyboard).await?;
             return Ok(());
         }
-        "menu:subgroup:left"
-        | "menu:subgroup:right"
-        | "menu:subgroup:all"
-        | "menu:subgroup:personal"
-            if a.group_id.is_some() =>
+        _ if a.group_id.is_some()
+            && let Some(choice) = action.strip_prefix("menu:subgroup:") =>
         {
-            a.show_all = action.ends_with(":all");
-            match action {
-                "menu:subgroup:left" => a.subgroup = "left".into(),
-                "menu:subgroup:right" => a.subgroup = "right".into(),
-                "menu:subgroup:personal" => a.subgroup.clone_from(&a.personal_subgroup),
-                _ => (),
-            }
+            let Some(selection) = subgroup_choice(choice, &a.subgroup, Some(&a.personal_subgroup))
+            else {
+                return Ok(());
+            };
+            (a.subgroup, a.show_all) = selection;
             app.storage
                 .set_subgroup(id, &a.subgroup, a.show_all)
                 .await?;

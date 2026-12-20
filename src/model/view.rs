@@ -102,6 +102,19 @@ pub fn personal_subgroup(value: &str) -> Option<&'static str> {
     }
 }
 
+pub(crate) fn subgroup_choice(
+    choice: &str,
+    current: &str,
+    personal: Option<&str>,
+) -> Option<(String, bool)> {
+    match choice {
+        "left" | "right" => Some((choice.into(), false)),
+        "all" => Some((current.into(), true)),
+        "personal" => Some((personal?.into(), false)),
+        _ => None,
+    }
+}
+
 pub fn subgroup_label(value: &str) -> &'static str {
     match personal_subgroup(value) {
         Some("left") => crate::messages::SUB_ONE,

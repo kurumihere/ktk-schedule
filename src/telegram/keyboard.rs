@@ -5,6 +5,21 @@ pub(super) fn selected(active: bool, text: impl Into<String>) -> String {
     if active { format!("✅ {text}") } else { text }
 }
 
+pub(super) fn subgroup_buttons(prefix: &str, subgroup: &str, show_all: bool) -> [Button; 3] {
+    let active = if show_all { "all" } else { subgroup };
+    [
+        ("left", crate::messages::SUB_ONE),
+        ("right", crate::messages::SUB_TWO),
+        ("all", crate::messages::BOTH),
+    ]
+    .map(|(choice, label)| {
+        button(
+            selected(active == choice, label),
+            format!("{prefix}:subgroup:{choice}"),
+        )
+    })
+}
+
 pub fn schedule_keyboard(
     days: &[ScheduleDay],
     view: &View,
@@ -66,26 +81,7 @@ pub fn schedule_keyboard(
         rows.push(row);
     }
     if !teacher && (view.group.is_some() || account.group_id.is_some()) {
-        rows.push(vec![
-            button(
-                selected(
-                    !view.show_all && view.subgroup == "left",
-                    crate::messages::SUB_ONE,
-                ),
-                "schedule:subgroup:left",
-            ),
-            button(
-                selected(
-                    !view.show_all && view.subgroup == "right",
-                    crate::messages::SUB_TWO,
-                ),
-                "schedule:subgroup:right",
-            ),
-            button(
-                selected(view.show_all, crate::messages::BOTH),
-                "schedule:subgroup:all",
-            ),
-        ]);
+        rows.push(subgroup_buttons("schedule", &view.subgroup, view.show_all).into());
     }
     if files > 0 {
         rows.push(vec![button(
