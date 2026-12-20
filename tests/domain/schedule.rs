@@ -388,3 +388,66 @@ fn malformed_pairs_are_not_reported_as_a_day_off() {
         assert!(digital_week(&json!({"days":[day]})).is_err());
     }
 }
+
+#[test]
+fn bell_times_follow_the_requested_group_and_date() {
+    let (days, refs) = digital_week(&json!({
+        "scope": {"groupId":"269"},
+        "days":[{"date":"2026-12-14"},{"date":"2026-12-15"},{"date":"2026-12-16"}],
+        "callPresets":[
+            {"id":1,"beginTime":"08:00","steps":[
+                {"position":0,"duration":45,"breakDuration":10},
+                {"duration":70,"breakDuration":null}
+            ]},
+            {"id":2,"beginTime":"09:00","steps":[{"duration":90}]}
+        ],
+        "bellScopes":[
+            {"group":"269","assignments":[
+                {"date":"2026-12-14","presetId":1},
+                {"date":"2026-12-15","presetId":2},
+                {"date":"2026-12-16","presetId":null}
+            ]},
+            {"group":"270","assignments":[
+                {"date":"2026-12-14","presetId":2},
+                {"date":"2026-12-16","presetId":1}
+            ]}
+        ]
+    }))
+    .unwrap();
+    assert_eq!(
+        days.iter().map(|d| d.call_preset).collect::<Vec<_>>(),
+        [1, 2, 0]
+    );
+    let first = &refs.presets[&days[0].call_preset];
+    assert_eq!(first.call_set[1].pair_number, 2);
+    assert_eq!(render::timings(first)[&2], (535, 605));
+    assert_eq!(
+        render::timings(&refs.presets[&days[1].call_preset])[&1],
+        (540, 630)
+    );
+}
+
+#[test]
+fn unscoped_bells_only_fill_missing_dates_for_a_group() {
+    let specific = json!({"group":"269","assignments":[
+        {"date":"2026-12-14","presetId":1},
+        {"date":"2026-12-15","presetId":null}
+    ]});
+    let fallback = json!({"assignments":[
+        {"date":"2026-12-14","presetId":2}, null,
+        {"date":"2026-12-15","presetId":2},
+        {"date":"2026-12-16","presetId":2}
+    ]});
+    for scopes in [[&specific, &fallback], [&fallback, &specific]] {
+        let (days, _) = digital_week(&json!({
+            "scope":{"groupId":"269"},
+            "days":[{"date":"2026-12-14"},{"date":"2026-12-15"},{"date":"2026-12-16"}],
+            "bellScopes":scopes
+        }))
+        .unwrap();
+        assert_eq!(
+            days.iter().map(|d| d.call_preset).collect::<Vec<_>>(),
+            [1, 0, 2]
+        );
+    }
+}

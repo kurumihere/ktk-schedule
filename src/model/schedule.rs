@@ -153,6 +153,76 @@ impl Day<'_> {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CallPreset {
+    id: i64,
+    begin_time: Option<String>,
+    steps: Option<Vec<CallStep>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CallStep {
+    position: Option<i64>,
+    duration: Option<i64>,
+    break_duration: Option<i64>,
+}
+
+impl From<CallPreset> for Preset {
+    fn from(preset: CallPreset) -> Self {
+        let call_set = preset
+            .steps
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+            .map(|(index, step)| Call {
+                pair_number: step
+                    .position
+                    .filter(|&pos| pos >= 0)
+                    .and_then(|pos| pos.checked_add(1))
+                    .unwrap_or(index as i64 + 1),
+                duration: step.duration.unwrap_or_default(),
+                r#break: step.break_duration.unwrap_or_default(),
+            })
+            .collect();
+        Self {
+            id: preset.id,
+            begin: preset.begin_time.unwrap_or_default(),
+            call_set,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BellAssignment<'a> {
+    date: &'a str,
+    preset_id: Option<i64>,
+}
+
+fn bell_assignments(root: &Value) -> HashMap<&str, i64> {
+    let group = root["scope"]["groupId"].as_str();
+    let mut by_date = HashMap::new();
+    for scope in root["bellScopes"].as_array().into_iter().flatten() {
+        let fallback = match (group, scope["group"].as_str()) {
+            (Some(expected), Some(actual)) if expected != actual => continue,
+            (Some(_), None) => true,
+            _ => false,
+        };
+        for assignment in records::<BellAssignment>(&scope["assignments"]) {
+            let id = assignment.preset_id.unwrap_or_default();
+            // An explicit group assignment takes precedence, including a null preset.
+            if fallback {
+                by_date.entry(assignment.date).or_insert(id);
+            } else {
+                by_date.insert(assignment.date, id);
+            }
+        }
+    }
+    by_date
+}
+
 /// Parse a decoded digital week: lessons plus the halls, pair types and bell presets it uses.
 pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
     let days_raw = root
@@ -212,63 +282,10 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
         }
     }
 
-    let mut presets = HashMap::new();
-    if let Some(cp_list) = root.get("callPresets").and_then(Value::as_array) {
-        for cp in cp_list {
-            if let Some(id) = cp.get("id").and_then(Value::as_i64) {
-                let begin = cp
-                    .get("beginTime")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                let mut call_set = Vec::new();
-                if let Some(steps) = cp.get("steps").and_then(Value::as_array) {
-                    for step in steps {
-                        let pair_number = step
-                            .get("position")
-                            .and_then(Value::as_i64)
-                            .filter(|&pos| pos >= 0)
-                            .and_then(|pos| pos.checked_add(1))
-                            .unwrap_or_else(|| call_set.len() as i64 + 1);
-                        let duration = step.get("duration").and_then(Value::as_i64).unwrap_or(0);
-                        let break_duration = step
-                            .get("breakDuration")
-                            .and_then(Value::as_i64)
-                            .unwrap_or(0);
-                        call_set.push(Call {
-                            duration,
-                            r#break: break_duration,
-                            pair_number,
-                        });
-                    }
-                }
-                presets.insert(
-                    id,
-                    Preset {
-                        id,
-                        begin,
-                        call_set,
-                    },
-                );
-            }
-        }
-    }
-
-    let mut bell_assignments = HashMap::new();
-    if let Some(scopes) = root.get("bellScopes").and_then(Value::as_array) {
-        for scope in scopes {
-            if let Some(assignments) = scope.get("assignments").and_then(Value::as_array) {
-                for a in assignments {
-                    if let (Some(date), Some(preset_id)) = (
-                        a.get("date").and_then(Value::as_str),
-                        a.get("presetId").and_then(Value::as_i64),
-                    ) {
-                        bell_assignments.insert(date.to_string(), preset_id);
-                    }
-                }
-            }
-        }
-    }
+    let presets = records::<CallPreset>(&root["callPresets"])
+        .map(|preset| (preset.id, Preset::from(preset)))
+        .collect();
+    let bell_assignments = bell_assignments(root);
 
     let mut schedule_days = Vec::with_capacity(days_raw.len());
     for raw in days_raw {
