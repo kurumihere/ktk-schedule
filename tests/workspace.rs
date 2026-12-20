@@ -590,3 +590,19 @@ async fn teacher_can_read_a_week_saved_under_the_original_cache_key() {
     assert!(loaded.stale);
     assert_eq!(loaded.days[0].date, view.date.to_string());
 }
+
+#[tokio::test]
+async fn unknown_subgroup_keeps_personal_lessons_until_an_explicit_choice() {
+    let college = College::start(false).await;
+    let app = app(&college, &telegram_server().await).await;
+    app.sign_in(42, "user", "password").await.unwrap();
+    let account = app.storage.account(42).await.unwrap().unwrap();
+    assert!(account.personal_subgroup.is_empty());
+    let mut view = View::own(&account, week().start);
+    assert!(view.subgroup.is_empty());
+    assert_eq!(view.scope(&account), ScheduleScope::Student);
+    for subgroup in ["left", "right"] {
+        view.subgroup = subgroup.into();
+        assert_eq!(view.scope(&account), ScheduleScope::Group(269));
+    }
+}

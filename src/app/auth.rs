@@ -12,11 +12,11 @@ impl App {
         let mut this_week = None;
         let subgroup = match personal_subgroup(&client.subgroup) {
             Some(subgroup) => subgroup,
-            None if !client.teacher.is_empty() => &self.config.default_subgroup,
+            None if !client.teacher.is_empty() => "",
             None => {
                 let (detected, week) = self.detect_subgroup(&client).await;
                 this_week = week;
-                detected.unwrap_or(&self.config.default_subgroup)
+                detected.unwrap_or_default()
             }
         }
         .to_owned();
@@ -82,7 +82,7 @@ impl App {
                 let week = shift(today, offset).map(Week::new);
                 let Ok(week) = week else { break };
                 let Ok(days) = client.timetable(ScheduleScope::Student, week).await else {
-                    break;
+                    continue;
                 };
                 let detected = infer_subgroup(&days);
                 if offset == 0 {

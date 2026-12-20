@@ -106,6 +106,7 @@ pub fn subgroup_label(value: &str) -> &'static str {
     match personal_subgroup(value) {
         Some("left") => crate::messages::SUB_ONE,
         Some("right") => crate::messages::SUB_TWO,
+        _ if value.is_empty() => "подгруппа не определена",
         _ => "общая",
     }
 }

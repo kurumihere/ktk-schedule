@@ -211,6 +211,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                     .await?
                     .unwrap_or_else(|| View::own(&a, app.now().date_naive()));
                 view.group = Some(group);
+                view.show_all |= view.subgroup.is_empty();
                 view.screen = Screen::Schedule;
                 app.show(&a, &view, Some(MessageId(message_id)), false)
                     .await?;

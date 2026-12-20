@@ -320,10 +320,9 @@ async fn navigation_in_another_message_keeps_group_input_active() {
         .await
         .unwrap();
     assert_eq!(last_edit(&server).await["message_id"], 101);
-    assert_eq!(
-        app.storage.view(42, 101).await.unwrap().unwrap().group,
-        Some(270)
-    );
+    let selected = app.storage.view(42, 101).await.unwrap().unwrap();
+    assert_eq!(selected.group, Some(270));
+    assert!(selected.show_all);
 }
 
 #[tokio::test]

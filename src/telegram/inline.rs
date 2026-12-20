@@ -117,6 +117,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     }
     let mut view = View::own(&account, request.date.unwrap_or(today));
     view.group = Some(group);
+    view.show_all |= view.subgroup.is_empty();
     match request.subgroup {
         InlineSubgroup::Own => (),
         InlineSubgroup::Both => view.show_all = true,

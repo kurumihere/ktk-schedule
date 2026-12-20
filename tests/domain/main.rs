@@ -43,7 +43,6 @@ fn invalid_configuration_fails_before_network_requests() {
     for (key, value) in [
         ("NOTIFY_TIME", "25:00"),
         ("TIMEZONE", "Nowhere"),
-        ("DEFAULT_SUBGROUP", "3"),
         ("KTK_BASE_URL", "file:///tmp"),
         ("KTK_BASE_URL", "http://ktk.education-system.ru/"),
         ("KTK_BASE_URL", "http://127.0.0.1/"),

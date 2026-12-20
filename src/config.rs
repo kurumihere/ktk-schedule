@@ -13,7 +13,6 @@ pub struct Config {
     pub base_url: Url,
     pub database_path: String,
     pub device: String,
-    pub default_subgroup: String,
     pub owner_id: i64,
     pub notify_time: NaiveTime,
     pub timezone: Tz,
@@ -71,9 +70,6 @@ impl Config {
             "KTK_BASE_URL",
             &value("KTK_BASE_URL", "https://ktk.education-system.ru/"),
         )?;
-        let default_subgroup = crate::model::personal_subgroup(&value("DEFAULT_SUBGROUP", "1"))
-            .context("invalid DEFAULT_SUBGROUP")?
-            .into();
         let owner_id = value("OWNER_TELEGRAM_ID", "0")
             .parse()
             .context("invalid OWNER_TELEGRAM_ID")?;
@@ -82,7 +78,6 @@ impl Config {
             token,
             secret,
             base_url,
-            default_subgroup,
             owner_id,
             database_path: value("DATABASE_PATH", "data/bot.sqlite3"),
             device: value("KTK_DEVICE_NAME", "ktk-schedule"),
