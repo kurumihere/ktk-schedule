@@ -138,25 +138,35 @@ impl App {
             };
             self.persist_cookies(id, &session).await;
             let refs = session.references().await;
-            for day in days {
+            let mut changed = false;
+            for day in &days {
                 let Some(date) = day_date(&day.date, self.config.timezone) else {
                     continue;
                 };
                 if (date != today && date != tomorrow) || week_start(date) != start {
                     continue;
                 }
-                let current = lessons(&day, &account, &view, &refs);
+                let current = lessons(day, &account, &view, &refs);
                 // Ignore empty days until we have seen lessons for that date.
                 // Missing dates keep their previous snapshot.
                 if current.is_empty() && !old.contains_key(&date) {
                     continue;
                 }
-                if old.get(&date).is_some_and(|saved| *saved != current) {
-                    self.schedules
-                        .invalidate(&(id, session.generation, scope, start))
-                        .await;
-                }
+                changed |= old.get(&date).is_some_and(|saved| *saved != current);
                 new.insert(date, current);
+            }
+            if changed {
+                self.schedules
+                    .invalidate(&(id, session.generation, scope, start))
+                    .await;
+                self.persist_week(
+                    &account,
+                    scope,
+                    &start.to_string(),
+                    &mut CachedWeek::new(days),
+                )
+                .await;
+                self.persist_references(id, &session, &refs).await;
             }
         }
         if new == old {

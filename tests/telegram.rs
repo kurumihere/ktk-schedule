@@ -1222,6 +1222,15 @@ async fn change_alerts_survive_restart_and_report_moves_without_fetching_homewor
             .len(),
         before
     );
+    let refs = app.storage.references(42).await.unwrap().unwrap();
+    assert_eq!(refs.halls[&389].number, "402");
+    let saved = app
+        .storage
+        .schedule(42, "personal", "2026-08-31")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved[1].subjects[0].pair, 2);
     app.sign_out(42).await.unwrap();
     assert!(!app.storage.alerts_enabled(42).await.unwrap());
 }
@@ -1432,12 +1441,10 @@ async fn change_alerts_report_the_last_lesson_disappearing_and_returning_once() 
     let view = View::own(&account, date());
     app.storage.set_alerts(42, true).await.unwrap();
     app.check_changes(42, date()).await.unwrap();
-    assert_eq!(
-        app.load(&account, &view, true).await.unwrap().days[1]
-            .subjects
-            .len(),
-        1
-    );
+    let monday = View::own(&account, view.week());
+    let initial = app.load(&account, &monday, true).await.unwrap();
+    assert_eq!(initial.days[0].subjects[0].extra_data.homework.files, [10]);
+    assert_eq!(initial.days[1].subjects.len(), 1);
 
     let mut week = digital_week("2026-08-31", "Personal", "middle", "269");
     let mock = |week: &Value| {
@@ -1452,7 +1459,7 @@ async fn change_alerts_report_the_last_lesson_disappearing_and_returning_once() 
     assert!(sent_messages(&server).await.is_empty());
 
     week["result"]["days"][1]["pages"][0]["pairs"] = json!([]);
-    mock(&week).up_to_n_times(3).mount(&college.server).await;
+    mock(&week).up_to_n_times(2).mount(&college.server).await;
     for _ in 0..2 {
         app.check_changes(42, date()).await.unwrap();
     }
@@ -1460,11 +1467,12 @@ async fn change_alerts_report_the_last_lesson_disappearing_and_returning_once() 
     assert_eq!(messages.len(), 1);
     let text = messages[0]["text"].as_str().unwrap();
     assert!(text.contains("01.09.2026") && text.contains("Стало: Нет занятия"));
-    assert!(
-        app.load(&account, &view, false).await.unwrap().days[1]
-            .subjects
-            .is_empty()
-    );
+    college.offline.store(true, Ordering::SeqCst);
+    let saved = app.load(&account, &view, false).await.unwrap();
+    assert!(saved.stale);
+    assert!(saved.days[1].subjects.is_empty());
+    assert_eq!(saved.days[0].subjects[0].extra_data.homework.files, [10]);
+    college.offline.store(false, Ordering::SeqCst);
 
     for _ in 0..2 {
         app.check_changes(42, date()).await.unwrap();
@@ -1477,4 +1485,8 @@ async fn change_alerts_report_the_last_lesson_disappearing_and_returning_once() 
             .unwrap()
             .contains("Было: Нет занятия")
     );
+    college.offline.store(true, Ordering::SeqCst);
+    let saved = app.load(&account, &view, false).await.unwrap();
+    assert!(saved.stale);
+    assert_eq!(saved.days[1].subjects.len(), 1);
 }

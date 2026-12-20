@@ -285,7 +285,12 @@ impl App {
     }
 
     /// Preserve cached references when the response is empty.
-    async fn persist_references(&self, id: i64, session: &Session, refs: &Arc<ReferenceData>) {
+    pub(super) async fn persist_references(
+        &self,
+        id: i64,
+        session: &Session,
+        refs: &Arc<ReferenceData>,
+    ) {
         if refs.is_empty()
             || session
                 .saved_refs
