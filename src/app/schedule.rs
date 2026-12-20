@@ -9,9 +9,18 @@ impl App {
         cached: &mut CachedWeek,
     ) {
         if cached.dirty {
+            let key = account.schedule_key(scope);
+            let previous = match self.storage.schedule(account.id, &key, week).await {
+                Ok(days) => days.unwrap_or_default(),
+                Err(error) => {
+                    tracing::warn!(user_id = account.id, %error, "could not read saved schedule");
+                    return;
+                }
+            };
+            let snapshot = cached.offline_snapshot(previous);
             match self
                 .storage
-                .save_schedule(account.id, &account.schedule_key(scope), week, &cached.days)
+                .save_schedule(account.id, &key, week, &snapshot)
                 .await
             {
                 Ok(()) => cached.dirty = false,

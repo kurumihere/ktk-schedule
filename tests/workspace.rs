@@ -521,6 +521,13 @@ async fn navigating_days_fetches_only_missing_homework_and_refresh_reloads_it() 
         .map(|r| server_fn_data(r)["journalId"].as_i64().unwrap())
         .collect();
     assert_eq!(ids, [7, 8, 8]);
+
+    college.server.reset().await;
+    let saved = app.load(&account, &monday, true).await.unwrap();
+    assert!(saved.stale);
+    for day in saved.days.iter() {
+        assert_eq!(day.subjects[0].extra_data.homework.files, [10]);
+    }
 }
 
 #[tokio::test]
@@ -605,4 +612,32 @@ async fn unknown_subgroup_keeps_personal_lessons_until_an_explicit_choice() {
         view.subgroup = subgroup.into();
         assert_eq!(view.scope(&account), ScheduleScope::Group(269));
     }
+}
+
+#[tokio::test]
+async fn restricted_homework_is_removed_from_the_offline_schedule() {
+    let college = College::start(false).await;
+    let app = app(&college, &telegram_server().await).await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let view = View::own(&account, week().start);
+    let first = app.load(&account, &view, true).await.unwrap();
+    assert_eq!(first.days[0].subjects[0].extra_data.homework.files, [10]);
+
+    Mock::given(path(DEFAULT_DIGITAL_STUDENT_HOMEWORK))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(seroval(&serde_json::json!({
+                "result": {"status": "restricted"}
+            }))),
+        )
+        .with_priority(1)
+        .mount(&college.server)
+        .await;
+    app.load(&account, &view, true).await.unwrap();
+    college.offline.store(true, Ordering::SeqCst);
+    let saved = app.load(&account, &view, true).await.unwrap();
+    assert!(saved.stale);
+    assert_eq!(
+        saved.days[0].subjects[0].extra_data.homework,
+        Default::default()
+    );
 }

@@ -14,6 +14,32 @@ pub(crate) struct CachedWeek {
 }
 
 impl CachedWeek {
+    // Keep saved assignments out of live and inline responses.
+    pub fn offline_snapshot(&self, previous: Vec<ScheduleDay>) -> Arc<Vec<ScheduleDay>> {
+        let mut days = self.days.clone();
+        for (i, day) in self.days.iter().enumerate() {
+            let Some(saved) = previous.iter().find(|old| old.date == day.date) else {
+                continue;
+            };
+            for (j, subject) in day.subjects.iter().enumerate() {
+                let id = subject.extra_data.sheet;
+                if id <= 0
+                    || !subject.extended_data.has_homework
+                    || self.fetched.contains(&Extra::Homework(id))
+                {
+                    continue;
+                }
+                if let Some(old) = saved.subjects.iter().find(|s| s.extra_data.sheet == id) {
+                    let task = &mut Arc::make_mut(&mut days)[i].subjects[j].extra_data.homework;
+                    let webinar = task.webinar.take();
+                    task.clone_from(&old.extra_data.homework);
+                    task.webinar = webinar;
+                }
+            }
+        }
+        days
+    }
+
     pub fn new(days: Vec<ScheduleDay>) -> Self {
         Self {
             dirty: !days.is_empty(),
@@ -131,7 +157,7 @@ impl Workspace {
             }
         }
         week.fetched.extend(results.keys().copied());
-        if results.values().all(Option::is_none) {
+        if results.is_empty() {
             return;
         }
         week.dirty = true;
