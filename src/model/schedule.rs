@@ -55,6 +55,104 @@ fn records<'a, T: Deserialize<'a>>(value: &'a Value) -> impl Iterator<Item = T> 
         .filter_map(|row| T::deserialize(row).ok())
 }
 
+#[derive(Deserialize)]
+struct Day<'a> {
+    date: Option<&'a str>,
+    pages: Option<Vec<Page>>,
+    pairs: Option<Vec<GroupPair>>,
+}
+
+#[derive(Deserialize)]
+struct Page {
+    pairs: Option<Vec<PersonalPair>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PersonalPair {
+    pair_number: i64,
+    lesson: Option<Lesson>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GroupPair {
+    pair_number: i64,
+    ordinary: Option<Ordinary>,
+    directions: Option<Vec<Direction>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Ordinary {
+    whole_lessons: Option<Vec<Lesson>>,
+    left_lessons: Option<Vec<Lesson>>,
+    right_lessons: Option<Vec<Lesson>>,
+}
+
+#[derive(Deserialize)]
+struct Direction {
+    lessons: Option<Vec<Lesson>>,
+}
+
+#[derive(Deserialize, Default)]
+struct Assessment {
+    grade: Option<i64>,
+    mark: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Lesson {
+    discipline_short_name: Option<String>,
+    discipline_full_name: Option<String>,
+    teacher_id: Option<String>,
+    group_id: Option<String>,
+    subgroup: Option<String>,
+    auditorium_id: Option<i64>,
+    journal_id: Option<i64>,
+    #[serde(default, deserialize_with = "optional_type_id")]
+    pair_type_id: i64,
+    billing_type: Option<String>,
+    has_homework: Option<bool>,
+    assessment: Option<Assessment>,
+}
+
+fn optional_type_id<'de, D: Deserializer<'de>>(data: D) -> Result<i64, D::Error> {
+    Ok(pair_type_id(&Value::deserialize(data)?).unwrap_or_default())
+}
+
+impl Day<'_> {
+    // Personal weeks use pages. Group weeks split pairs by subgroup and direction.
+    fn visit_lessons(self, mut add: impl FnMut(i64, Lesson, &str)) {
+        for page in self.pages.unwrap_or_default() {
+            for pair in page.pairs.unwrap_or_default() {
+                if let Some(lesson) = pair.lesson {
+                    add(pair.pair_number, lesson, "");
+                }
+            }
+        }
+        for pair in self.pairs.unwrap_or_default() {
+            if let Some(ordinary) = pair.ordinary {
+                for (lessons, subgroup) in [
+                    (ordinary.whole_lessons, "middle"),
+                    (ordinary.left_lessons, "left"),
+                    (ordinary.right_lessons, "right"),
+                ] {
+                    for lesson in lessons.unwrap_or_default() {
+                        add(pair.pair_number, lesson, subgroup);
+                    }
+                }
+            }
+            for direction in pair.directions.unwrap_or_default() {
+                for lesson in direction.lessons.unwrap_or_default() {
+                    add(pair.pair_number, lesson, "");
+                }
+            }
+        }
+    }
+}
+
 /// Parse a decoded digital week: lessons plus the halls, pair types and bell presets it uses.
 pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
     let days_raw = root
@@ -173,142 +271,65 @@ pub fn digital_week(root: &Value) -> Result<(Vec<ScheduleDay>, ReferenceData)> {
     }
 
     let mut schedule_days = Vec::with_capacity(days_raw.len());
-    for d in days_raw {
-        let date = d.get("date").and_then(Value::as_str).unwrap_or_default();
-        if date.is_empty() {
+    for raw in days_raw {
+        let source = Day::deserialize(raw).map_err(|_| anyhow::anyhow!("invalid timetable day"))?;
+        let Some(date) = source.date.filter(|date| !date.is_empty()) else {
             continue;
-        }
-        let call_preset = bell_assignments.get(date).copied().unwrap_or(0);
+        };
         let mut day = ScheduleDay {
-            call_preset,
-            date: date.to_string(),
+            call_preset: bell_assignments.get(date).copied().unwrap_or_default(),
+            date: date.into(),
             subjects: Vec::new(),
         };
-        let parse_lesson =
-            |pair_number: i64, lesson: &serde_json::Map<String, Value>| -> Option<Subject> {
-                let discipline = ["disciplineShortName", "disciplineFullName"]
-                    .into_iter()
-                    .filter_map(|field| lesson.get(field).and_then(Value::as_str))
-                    .map(str::trim)
-                    .find(|name| !name.is_empty())?
-                    .to_owned();
-                let auditorium_id = lesson
-                    .get("auditoriumId")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let teacher_name = lesson
-                    .get("teacherId")
-                    .and_then(Value::as_str)
+        source.visit_lessons(|pair, lesson, fallback| {
+            let Some(discipline) = [
+                lesson.discipline_short_name.as_deref(),
+                lesson.discipline_full_name.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .find(|name| !name.is_empty()) else {
+                return;
+            };
+            let hall = lesson.auditorium_id.unwrap_or_default();
+            let pair_type = lesson.pair_type_id;
+            let assessment = lesson.assessment.unwrap_or_default();
+            day.subjects.push(Subject {
+                pair,
+                discipline: discipline.into(),
+                lecture_hall: hall,
+                teacher: lesson
+                    .teacher_id
+                    .as_deref()
                     .and_then(|id| teachers.get(id))
                     .cloned()
-                    .unwrap_or_default();
-                let group = lesson
-                    .get("groupId")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                let subgroup = lesson
-                    .get("subgroup")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                let pair_type = lesson.get("pairTypeId").and_then(pair_type_id).unwrap_or(0);
-                let sheet = lesson.get("journalId").and_then(Value::as_i64).unwrap_or(0);
-                let appraisal = lesson
-                    .get("assessment")
-                    .and_then(|a| a.get("grade"))
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let mark = lesson
-                    .get("assessment")
-                    .and_then(|a| a.get("mark"))
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-
-                Some(Subject {
-                    pair: pair_number,
-                    discipline,
-                    lecture_hall: auditorium_id,
-                    teacher: teacher_name,
-                    group,
-                    subgroup,
-                    appraisal,
-                    mark,
-                    extended_data: ExtendedData {
-                        pair_type,
-                        billing_type: lesson
-                            .get("billingType")
-                            .and_then(Value::as_str)
-                            .filter(|code| !code.is_empty())
-                            .or_else(|| billing_types.get(&pair_type).copied())
-                            .unwrap_or_default()
-                            .to_owned(),
-                        remote: remote_halls.contains(&auditorium_id),
-                        has_homework: lesson
-                            .get("hasHomework")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
-                    },
-                    extra_data: ExtraData {
-                        sheet,
-                        homework: Homework::default(),
-                    },
-                })
-            };
-
-        if let Some(pages) = d.get("pages").and_then(Value::as_array) {
-            for page in pages {
-                if let Some(pairs) = page.get("pairs").and_then(Value::as_array) {
-                    for p in pairs {
-                        let pair_number = p.get("pairNumber").and_then(Value::as_i64).unwrap_or(0);
-                        if let Some(lesson) = p.get("lesson").and_then(Value::as_object)
-                            && let Some(s) = parse_lesson(pair_number, lesson)
-                        {
-                            day.subjects.push(s);
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(pairs) = d.get("pairs").and_then(Value::as_array) {
-            for p in pairs {
-                let pair_number = p.get("pairNumber").and_then(Value::as_i64).unwrap_or(0);
-                if let Some(ordinary) = p.get("ordinary").and_then(Value::as_object) {
-                    for list_key in ["wholeLessons", "leftLessons", "rightLessons"] {
-                        if let Some(lessons) = ordinary.get(list_key).and_then(Value::as_array) {
-                            for l in lessons {
-                                if let Some(lesson) = l.as_object()
-                                    && let Some(mut s) = parse_lesson(pair_number, lesson)
-                                {
-                                    if s.subgroup.is_empty() {
-                                        s.subgroup = match list_key {
-                                            "leftLessons" => "left",
-                                            "rightLessons" => "right",
-                                            _ => "middle",
-                                        }
-                                        .into();
-                                    }
-                                    day.subjects.push(s);
-                                }
-                            }
-                        }
-                    }
-                }
-                if let Some(dirs) = p.get("directions").and_then(Value::as_array) {
-                    for dir in dirs {
-                        if let Some(lessons) = dir.get("lessons").and_then(Value::as_array) {
-                            for l in lessons {
-                                if let Some(lesson) = l.as_object()
-                                    && let Some(s) = parse_lesson(pair_number, lesson)
-                                {
-                                    day.subjects.push(s);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+                    .unwrap_or_default(),
+                group: lesson.group_id.unwrap_or_default(),
+                subgroup: lesson
+                    .subgroup
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| fallback.into()),
+                appraisal: assessment.grade.unwrap_or_default(),
+                mark: assessment.mark.unwrap_or_default(),
+                extended_data: ExtendedData {
+                    pair_type,
+                    billing_type: lesson
+                        .billing_type
+                        .as_deref()
+                        .filter(|s| !s.is_empty())
+                        .or_else(|| billing_types.get(&pair_type).copied())
+                        .unwrap_or_default()
+                        .into(),
+                    remote: remote_halls.contains(&hall),
+                    has_homework: lesson.has_homework.unwrap_or_default(),
+                },
+                extra_data: ExtraData {
+                    sheet: lesson.journal_id.unwrap_or_default(),
+                    homework: Homework::default(),
+                },
+            });
+        });
         day.subjects.sort_by_key(|s| s.pair);
         schedule_days.push(day);
     }

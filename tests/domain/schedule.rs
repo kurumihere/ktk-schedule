@@ -324,3 +324,67 @@ fn invalid_reference_rows_do_not_hide_valid_lessons() {
     assert!(lesson.extended_data.remote);
     assert_eq!(refs.types[&5].name, "Лекция");
 }
+
+#[test]
+fn group_pairs_keep_explicit_subgroups_and_direction_order() {
+    let (days, _) = digital_week(&json!({"days": [{
+        "date": "2026-12-14",
+        "pairs": [
+            {"pairNumber": 2, "ordinary": null, "directions": [
+                {"lessons": [{"disciplineShortName": "D"}, {"disciplineShortName": "E", "subgroup": "right"}]}
+            ]},
+            {"pairNumber": 1, "ordinary": {
+                "wholeLessons": [{"disciplineFullName": "A"}],
+                "leftLessons": [{"disciplineShortName": "B", "subgroup": ""}],
+                "rightLessons": [{"disciplineShortName": "C", "subgroup": "left"}]
+            }}
+        ]
+    }]})).unwrap();
+    let actual: Vec<_> = days[0]
+        .subjects
+        .iter()
+        .map(|s| (s.pair, s.discipline.as_str(), s.subgroup.as_str()))
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (1, "A", "middle"),
+            (1, "B", "left"),
+            (1, "C", "left"),
+            (2, "D", ""),
+            (2, "E", "right"),
+        ]
+    );
+}
+
+#[test]
+fn personal_pages_skip_empty_slots_and_keep_nullable_lesson_fields() {
+    let (days, _) = digital_week(&json!({"days":[
+        {"date":"2026-12-14","pages":[
+            {"pairs":[{"pairNumber":1,"lesson":null}]},
+            {"pairs":[{"pairNumber":2,"lesson":{
+                "disciplineShortName":"  ", "disciplineFullName":" English ",
+                "pairTypeId":" 5 ", "teacherId":null, "auditoriumId":null,
+                "hasHomework":null, "assessment":{"grade":null,"mark":2}
+            }}]}
+        ]},
+        {"date":"2026-12-15","pages":null,"pairs":null}
+    ]}))
+    .unwrap();
+    assert_eq!(days[0].subjects.len(), 1);
+    let s = &days[0].subjects[0];
+    assert_eq!((s.pair, s.discipline.as_str()), (2, "English"));
+    assert_eq!((s.appraisal, s.mark, s.extended_data.pair_type), (0, 2, 5));
+    assert!(!s.extended_data.has_homework);
+    assert!(days[1].subjects.is_empty());
+}
+
+#[test]
+fn malformed_pairs_are_not_reported_as_a_day_off() {
+    for day in [
+        json!({"date":"2026-12-14","pages":[{"pairs":{}}]}),
+        json!({"date":"2026-12-14","pairs":[{"pairNumber":1,"ordinary":{"wholeLessons":"invalid"}}]}),
+    ] {
+        assert!(digital_week(&json!({"days":[day]})).is_err());
+    }
+}
