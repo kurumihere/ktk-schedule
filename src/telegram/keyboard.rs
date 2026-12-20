@@ -11,9 +11,10 @@ pub fn schedule_keyboard(
     today: NaiveDate,
     tz: Tz,
     files: usize,
-    teacher: bool,
-    is_personal: bool,
+    account: &Account,
 ) -> Keyboard {
+    let teacher = !account.teacher_hash.is_empty();
+    let is_personal = view.scope(account) == ScheduleScope::Student;
     let selected_today = view.date == today;
     let can_move = |delta| shift(view.date, delta).is_ok_and(|date| within_reach(date, today));
     let mut rows = vec![
@@ -42,7 +43,7 @@ pub fn schedule_keyboard(
     if view.group.is_some() {
         rows.push(vec![
             button(
-                if teacher {
+                if account.group_id.is_none() {
                     "Своё расписание"
                 } else {
                     "Своя группа"
@@ -54,7 +55,7 @@ pub fn schedule_keyboard(
     } else {
         rows.push(vec![button("Расписание группы", "schedule:group:select")]);
     }
-    if !teacher {
+    if !teacher && (view.group.is_some() || account.group_id.is_some()) {
         rows.push(vec![
             button(
                 selected(

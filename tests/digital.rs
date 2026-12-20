@@ -644,7 +644,7 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
         .unwrap();
     let account = ktk_schedule::storage::Account {
         id: 42,
-        group_id: 269,
+        group_id: Some(269),
         personal_subgroup: "left".into(),
         subgroup: "left".into(),
         show_all: false,

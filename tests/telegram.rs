@@ -1356,3 +1356,67 @@ async fn inline_skips_homework_and_private_views_only_load_the_selected_subgroup
     app.load(&account, &view, false).await.unwrap();
     assert_eq!(requested().await, [7, 9]);
 }
+
+#[tokio::test]
+async fn missing_group_keeps_personal_access_without_implicit_group_requests() {
+    use ktk_schedule::{
+        model::ScheduleScope,
+        workspace::{DEFAULT_DIGITAL_GROUP, DEFAULT_DIGITAL_SIGN_IN},
+    };
+    use wiremock::{Mock, ResponseTemplate, matchers::path};
+    let college = College::start(false).await;
+    Mock::given(path(DEFAULT_DIGITAL_SIGN_IN))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("set-cookie", "education_system_auth_session=TEST; Path=/")
+                .set_body_json(seroval(&json!({"result":{
+                    "user":{"isStudent":true,"group":null,"subgroup":"left"},
+                    "session":{"id":"session"}
+                }}))),
+        )
+        .with_priority(1)
+        .mount(&college.server)
+        .await;
+    let server = telegram_server().await;
+    let app = Arc::new(app(&college, &server).await);
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    assert_eq!(account.group_id, None);
+    assert_eq!(
+        app.storage.account(42).await.unwrap().unwrap().group_id,
+        None
+    );
+    assert!(!ktk_schedule::render::signed_in(&account).contains("269"));
+    let mut view = View::own(&account, date());
+    view.show_all = true;
+    assert_eq!(view.scope(&account), ScheduleScope::Student);
+    app.show(&account, &view, None, false).await.unwrap();
+    let messages = sent_messages(&server).await;
+    assert!(messages[0]["text"].as_str().unwrap().contains("Personal"));
+    assert!(
+        !messages[0]["reply_markup"]
+            .to_string()
+            .contains("schedule:subgroup:")
+    );
+    handle_inline(app.clone(), inline(42, "01.09.2026"))
+        .await
+        .unwrap();
+    assert_eq!(inline_answer(&server).await["results"], json!([]));
+    assert!(
+        !college
+            .server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .any(|r| r.url.path() == DEFAULT_DIGITAL_GROUP)
+    );
+    handle_inline(app, inline(42, "270 01.09.2026"))
+        .await
+        .unwrap();
+    assert!(
+        !inline_answer(&server).await["results"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}

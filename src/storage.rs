@@ -19,7 +19,7 @@ use std::{path::Path, time::Duration};
 pub struct Account {
     #[sqlx(rename = "user_id")]
     pub id: i64,
-    pub group_id: i64,
+    pub group_id: Option<i64>,
     pub personal_subgroup: String,
     pub subgroup: String,
     pub show_all: bool,
@@ -84,21 +84,53 @@ impl Storage {
             .max_connections(1)
             .connect_with(options)
             .await?;
-        let had_passwords: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'password')",
+        let store = Self { pool, cipher };
+        let mut tx = store.pool.begin().await?;
+        let (had_passwords, required_group): (bool, bool) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'password'),
+                    EXISTS (SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'group_id' AND [notnull] = 1)",
         )
-        .fetch_one(&pool)
+        .fetch_one(&mut *tx)
         .await?;
-        sqlx::migrate!().run(&pool).await?;
+        sqlx::migrate!().run(&mut *tx).await?;
+        if required_group {
+            store.clear_fallback_groups(&mut tx).await?;
+        }
+        tx.commit().await?;
         if had_passwords {
             // Reclaim pages containing credentials removed by migration 0005.
-            sqlx::query("VACUUM").execute(&pool).await?;
+            sqlx::query("VACUUM").execute(&store.pool).await?;
         }
-        // Truncate the WAL after checkpointing.
         sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
-            .execute(&pool)
+            .execute(&store.pool)
             .await?;
-        Ok(Self { pool, cipher })
+        Ok(store)
+    }
+
+    // Before migration 0010 only the encrypted session distinguished a missing
+    // group from a real membership in the configured default group.
+    async fn clear_fallback_groups(&self, conn: &mut sqlx::SqliteConnection) -> Result<()> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT user_id, data FROM sessions JOIN accounts USING(user_id) WHERE group_id IS NOT NULL",
+        ).fetch_all(&mut *conn).await?;
+        let mut verified = rows.is_empty();
+        for (id, data) in rows {
+            let Ok(session) = self.unseal::<SessionRecord>(("sessions", id), &data) else {
+                continue;
+            };
+            verified = true;
+            if session.group <= 0 {
+                sqlx::query("UPDATE accounts SET group_id = NULL WHERE user_id = ?")
+                    .bind(id)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+        }
+        ensure!(
+            verified,
+            "cannot verify saved group membership: check CREDENTIALS_SECRET"
+        );
+        Ok(())
     }
 
     pub async fn close(&self) {

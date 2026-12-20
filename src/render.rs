@@ -59,12 +59,13 @@ pub fn shared_header(group: i64, view: &View) -> String {
 }
 
 pub fn signed_in(account: &crate::storage::Account) -> String {
-    if account.teacher_hash.is_empty() {
+    if let Some(group) = account.group_id {
         format!(
             "Вход выполнен: группа {group} | {subgroup}.",
-            group = account.group_id,
             subgroup = subgroup_label(&account.subgroup)
         )
+    } else if account.teacher_hash.is_empty() {
+        "Вход выполнен. Группа не указана.".into()
     } else {
         "Вход выполнен: преподаватель.".into()
     }

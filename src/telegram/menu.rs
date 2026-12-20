@@ -38,7 +38,7 @@ fn settings(a: &Account) -> Keyboard {
         crate::messages::NOTIFICATIONS,
         "menu:notifications",
     )]];
-    if a.teacher_hash.is_empty() {
+    if a.group_id.is_some() {
         rows.push(vec![button(subgroup(a), "menu:subgroup")]);
     }
     rows.push(vec![button("Выйти из аккаунта", "menu:logout")]);
@@ -52,8 +52,10 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
     let mut rows = Vec::new();
     if let Some(state) = account.as_ref().filter(|state| state.signed_in) {
         let a = &state.account;
-        if a.teacher_hash.is_empty() {
-            text.push_str(&format!("Группа {} | {}", a.group_id, subgroup(a)));
+        if let Some(group) = a.group_id {
+            text.push_str(&format!("Группа {group} | {}", subgroup(a)));
+        } else if a.teacher_hash.is_empty() {
+            text.push_str("Группа не указана");
         } else {
             text.push_str("Преподаватель");
         }
@@ -190,7 +192,7 @@ async fn account_action(
         | "menu:notify:off" | "menu:time" => {
             return notification_menu(app, &mut a, message, action).await;
         }
-        "menu:subgroup" if a.teacher_hash.is_empty() => {
+        "menu:subgroup" if a.group_id.is_some() => {
             let keyboard = Keyboard::new(vec![
                 vec![
                     button(
@@ -218,7 +220,7 @@ async fn account_action(
             return Ok(());
         }
         "menu:subgroup:left" | "menu:subgroup:right" | "menu:subgroup:all"
-            if a.teacher_hash.is_empty() =>
+            if a.group_id.is_some() =>
         {
             a.show_all = action.ends_with(":all");
             if !a.show_all {

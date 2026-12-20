@@ -60,8 +60,10 @@ impl View {
             ScheduleScope::Group(group)
         } else if !a.teacher_hash.is_empty() {
             ScheduleScope::Teacher
-        } else if self.show_all || self.subgroup != a.personal_subgroup {
-            ScheduleScope::Group(a.group_id)
+        } else if let Some(group) = a.group_id
+            && (self.show_all || self.subgroup != a.personal_subgroup)
+        {
+            ScheduleScope::Group(group)
         } else {
             ScheduleScope::Student
         }

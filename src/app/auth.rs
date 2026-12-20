@@ -8,11 +8,7 @@ impl App {
             Workspace::login(&self.site, login, password),
         )
         .await??;
-        let group_id = if client.group > 0 {
-            client.group
-        } else {
-            self.config.default_group
-        };
+        let group_id = (client.group > 0).then_some(client.group);
         let mut this_week = None;
         let subgroup = match personal_subgroup(&client.subgroup) {
             Some(subgroup) => subgroup,

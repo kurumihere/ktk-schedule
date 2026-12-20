@@ -9,7 +9,7 @@ use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 fn account(id: i64) -> Account {
     Account {
         id,
-        group_id: 269,
+        group_id: Some(269),
         personal_subgroup: "left".into(),
         subgroup: "left".into(),
         show_all: false,
@@ -400,7 +400,7 @@ async fn plaintext_cache_migration_preserves_accounts_and_only_runs_once() {
         .unwrap();
     let a = store.account(42).await.unwrap().unwrap();
     assert!(a.notify);
-    assert_eq!(a.group_id, 269);
+    assert_eq!(a.group_id, Some(269));
     assert!(
         store
             .schedule(42, "personal", "2026-08-31")
@@ -483,7 +483,7 @@ async fn upgrading_drops_every_stored_password_and_keeps_sessions_and_caches() {
     store.check_secret().await.unwrap();
     let a = store.account(42).await.unwrap().unwrap();
     assert!(a.notify && a.show_all);
-    assert_eq!((a.group_id, a.subgroup.as_str()), (269, "right"));
+    assert_eq!((a.group_id, a.subgroup.as_str()), (Some(269), "right"));
     let second = store.account(43).await.unwrap().unwrap();
     assert!(!second.notify);
     assert_eq!(
@@ -649,4 +649,50 @@ async fn morning_times_are_individual_and_survive_restart() {
             .unwrap(),
         [42]
     );
+}
+
+#[tokio::test]
+async fn migration_distinguishes_real_and_fallback_membership_in_the_same_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v9.db");
+    let pool = database_at(&path, 9).await;
+    for (id, group) in [(42_i64, 269), (43, 0)] {
+        sqlx::query("INSERT INTO accounts(user_id, group_id, personal_subgroup, subgroup, notify) VALUES (?,269,'left','left',1)").bind(id).execute(&pool).await.unwrap();
+        let mut record = session("test");
+        record.group = group;
+        let sealed = cipher()
+            .encrypt_cache(
+                &format!(r#"["sessions",{id}]"#),
+                &serde_json::to_string(&record).unwrap(),
+            )
+            .unwrap();
+        sqlx::query("INSERT INTO sessions(user_id,data) VALUES(?,?)")
+            .bind(id)
+            .bind(sealed)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO schedule_alerts(user_id) VALUES(?)")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    pool.close().await;
+    // A wrong key must leave the migration pending for the next start.
+    let wrong_key = Cipher::new(&"y".repeat(32)).unwrap();
+    assert!(
+        Storage::open(path.to_str().unwrap(), wrong_key)
+            .await
+            .is_err()
+    );
+    let store = Storage::open(path.to_str().unwrap(), cipher())
+        .await
+        .unwrap();
+    for (id, expected) in [(42, Some(269)), (43, None)] {
+        let account = store.account(id).await.unwrap().unwrap();
+        assert_eq!(account.group_id, expected);
+        assert!(account.notify && store.alerts_enabled(id).await.unwrap());
+        assert!(store.session(id).await.unwrap().is_some());
+    }
 }

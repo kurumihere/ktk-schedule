@@ -109,11 +109,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     let Some(account) = app.storage.account(id).await? else {
         return Ok(Inline::Login);
     };
-    // A teacher's account has no group of its own.
-    let Some(group) = request
-        .group
-        .or((account.teacher_hash.is_empty()).then_some(account.group_id))
-    else {
+    let Some(group) = request.group.or(account.group_id) else {
         return Ok(Inline::Nothing);
     };
     if !app.allow(id, false).await {

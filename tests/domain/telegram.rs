@@ -13,8 +13,7 @@ fn keyboard_keeps_labels_order_and_callback_data() {
         date(),
         TZ,
         2,
-        false,
-        true,
+        &account(),
     ))
     .unwrap();
     assert_eq!(
@@ -215,8 +214,7 @@ fn sunday_without_classes_is_a_day_off() {
         sunday,
         TZ,
         0,
-        false,
-        true,
+        &account(),
     ))
     .unwrap();
     assert_eq!(

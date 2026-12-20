@@ -13,7 +13,6 @@ pub struct Config {
     pub base_url: Url,
     pub database_path: String,
     pub device: String,
-    pub default_group: i64,
     pub default_subgroup: String,
     pub owner_id: i64,
     pub notify_time: NaiveTime,
@@ -72,13 +71,6 @@ impl Config {
             "KTK_BASE_URL",
             &value("KTK_BASE_URL", "https://ktk.education-system.ru/"),
         )?;
-        let default_group = value("DEFAULT_GROUP_ID", "269")
-            .parse()
-            .context("invalid DEFAULT_GROUP_ID")?;
-        ensure!(
-            (1..=100_000).contains(&default_group),
-            "DEFAULT_GROUP_ID must be between 1 and 100000"
-        );
         let default_subgroup = crate::model::personal_subgroup(&value("DEFAULT_SUBGROUP", "1"))
             .context("invalid DEFAULT_SUBGROUP")?
             .into();
@@ -90,7 +82,6 @@ impl Config {
             token,
             secret,
             base_url,
-            default_group,
             default_subgroup,
             owner_id,
             database_path: value("DATABASE_PATH", "data/bot.sqlite3"),

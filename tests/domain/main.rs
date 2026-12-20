@@ -14,7 +14,7 @@ use std::collections::HashMap;
 fn account() -> Account {
     Account {
         id: 42,
-        group_id: 269,
+        group_id: Some(269),
         personal_subgroup: "left".into(),
         subgroup: "left".into(),
         show_all: false,
@@ -44,7 +44,6 @@ fn invalid_configuration_fails_before_network_requests() {
         ("NOTIFY_TIME", "25:00"),
         ("TIMEZONE", "Nowhere"),
         ("DEFAULT_SUBGROUP", "3"),
-        ("DEFAULT_GROUP_ID", "-1"),
         ("KTK_BASE_URL", "file:///tmp"),
         ("KTK_BASE_URL", "http://ktk.education-system.ru/"),
         ("KTK_BASE_URL", "http://127.0.0.1/"),

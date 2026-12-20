@@ -215,7 +215,7 @@ impl App {
                 view.screen = Screen::Schedule;
             }
             "schedule:subgroup:left" | "schedule:subgroup:right" | "schedule:subgroup:all" => {
-                if teacher {
+                if teacher || (view.group.is_none() && account.group_id.is_none()) {
                     return Ok(CallbackOutcome::Done);
                 }
                 view.show_all = data.ends_with(":all");
@@ -418,15 +418,13 @@ impl App {
     ) -> Result<()> {
         let (text, file_count) = self.render_schedule_content(account, view, loaded).await?;
         let now = self.now();
-        let teacher = !account.teacher_hash.is_empty();
         let keyboard = telegram::schedule_keyboard(
             &loaded.days,
             view,
             now.date_naive(),
             self.config.timezone,
             file_count,
-            teacher,
-            view.scope(account) == ScheduleScope::Student,
+            account,
         );
         self.present(account.id, message, &text, keyboard, view)
             .await
