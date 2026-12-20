@@ -18,7 +18,7 @@ impl App {
             Some(subgroup) => subgroup,
             None if !client.teacher.is_empty() => &self.config.default_subgroup,
             None => {
-                let (detected, week) = self.detect_subgroup(&client, group_id).await;
+                let (detected, week) = self.detect_subgroup(&client).await;
                 this_week = week;
                 detected.unwrap_or(&self.config.default_subgroup)
             }
@@ -56,11 +56,16 @@ impl App {
             && days.iter().any(|d| !d.subjects.is_empty())
         {
             let mut cached = CachedWeek::new(days);
-            self.persist_week(id, "personal", &week.start.to_string(), &mut cached)
-                .await;
+            self.persist_week(
+                &account,
+                ScheduleScope::Student,
+                &week.start.to_string(),
+                &mut cached,
+            )
+            .await;
             self.schedules
                 .insert(
-                    (id, session.generation, "personal".into(), week.start),
+                    (id, session.generation, ScheduleScope::Student, week.start),
                     Arc::new(Mutex::new(cached)),
                 )
                 .await;
@@ -73,7 +78,6 @@ impl App {
     async fn detect_subgroup(
         &self,
         client: &Workspace,
-        group: i64,
     ) -> (Option<&'static str>, Option<(Week, Vec<ScheduleDay>)>) {
         let today = self.now().date_naive();
         let mut this_week = None;
@@ -81,7 +85,7 @@ impl App {
             for offset in [0, 7] {
                 let week = shift(today, offset).map(Week::new);
                 let Ok(week) = week else { break };
-                let Ok(days) = client.timetable(group, week, "personal").await else {
+                let Ok(days) = client.timetable(ScheduleScope::Student, week).await else {
                     break;
                 };
                 let detected = infer_subgroup(&days);
@@ -176,14 +180,10 @@ impl App {
     }
 
     /// Access to a group can be denied while the personal session remains valid.
-    pub(super) async fn session_alive(&self, account: &Account, session: &Session) -> bool {
+    pub(super) async fn session_alive(&self, session: &Session) -> bool {
         let week = Week::new(self.now().date_naive());
-        let scope = if account.teacher_hash.is_empty() {
-            "personal".to_owned()
-        } else {
-            format!("teacher:{}", account.teacher_hash)
-        };
-        let check = session.client.timetable(account.group_id, week, &scope);
+        let client = &session.client;
+        let check = client.timetable(client.personal_scope(), week);
         !matches!(
             tokio::time::timeout(Duration::from_secs(20), check).await,
             Ok(Err(error)) if workspace::unauthorized(&error)

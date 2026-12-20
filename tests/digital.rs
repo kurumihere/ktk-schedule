@@ -1,7 +1,7 @@
 mod support;
 use chrono::NaiveDate;
 use ktk_schedule::{
-    model::{SessionRecord, Week},
+    model::{ScheduleScope, SessionRecord, Week},
     workspace::{DEFAULT_DIGITAL_STUDENT, Workspace, unauthorized},
 };
 use support::*;
@@ -50,7 +50,7 @@ async fn weeks_follow_the_configured_timezone_and_text_is_unescaped() {
     ] {
         let monday = ktk_schedule::model::day_date("2026-08-31T00:00:00Z", tz).unwrap();
         let days = client
-            .schedule(269, Week::new(monday), "personal")
+            .schedule(ScheduleScope::Student, Week::new(monday))
             .await
             .unwrap();
         assert_eq!(days[0].date, "2026-08-31");
@@ -76,7 +76,10 @@ async fn expired_sessions_are_reported_as_unauthorized() {
         .await
         .unwrap();
     digital.dead.lock().unwrap().insert("S1".into());
-    let error = client.schedule(269, week(), "personal").await.unwrap_err();
+    let error = client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap_err();
     assert!(unauthorized(&error), "{error:#}");
 }
 
@@ -106,10 +109,16 @@ async fn restored_sessions_send_the_saved_cookie_and_follow_rotation() {
         .with_priority(1)
         .mount_as_scoped(&digital.server)
         .await;
-    client.schedule(269, week(), "personal").await.unwrap();
+    client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     drop(rotation);
     digital.dead.lock().unwrap().insert("S7".into());
-    client.schedule(269, week(), "personal").await.unwrap();
+    client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     let cookies: Vec<_> = digital
         .requests_to(DEFAULT_DIGITAL_STUDENT)
         .await
@@ -171,12 +180,18 @@ async fn moved_server_functions_are_rediscovered_once_for_every_session() {
         .mount(&digital.server)
         .await;
     for client in [&first, &second] {
-        let days = client.schedule(269, week(), "personal").await.unwrap();
+        let days = client
+            .schedule(ScheduleScope::Student, week())
+            .await
+            .unwrap();
         assert_eq!(days[0].subjects[0].discipline, "Moved");
     }
     assert_eq!(digital.requests_to("/").await.len(), 1);
     assert_eq!(digital.requests_to("/static/assets/app.js").await.len(), 1);
-    first.schedule(269, week(), "personal").await.unwrap();
+    first
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     assert_eq!(digital.requests_to(DEFAULT_DIGITAL_STUDENT).await.len(), 2);
 }
 
@@ -623,7 +638,10 @@ async fn distance_lessons_carry_tasks_webinars_and_downloadable_files() {
     let client = Workspace::login(&digital.site(), "1000204", "password")
         .await
         .unwrap();
-    let days = client.schedule(269, week(), "personal").await.unwrap();
+    let days = client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     let account = ktk_schedule::storage::Account {
         id: 42,
         group_id: 269,

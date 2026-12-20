@@ -1,7 +1,7 @@
 mod support;
 use chrono::NaiveDate;
 use ktk_schedule::{
-    model::{View, Week},
+    model::{ScheduleScope, View, Week},
     workspace::{
         Candidates, DEFAULT_DIGITAL_STUDENT, DEFAULT_DIGITAL_STUDENT_HOMEWORK, ServerFn,
         script_urls,
@@ -20,9 +20,15 @@ async fn teachers_can_open_both_personal_and_group_schedules() {
     let college = College::start(true).await;
     let client = college.login().await;
     assert_eq!(client.teacher, "TEACHER");
+    assert!(
+        client
+            .schedule(ScheduleScope::Student, week())
+            .await
+            .is_err()
+    );
     assert_eq!(
         client
-            .schedule(269, week(), "teacher:TEACHER")
+            .schedule(ScheduleScope::Teacher, week())
             .await
             .unwrap()[0]
             .subjects[0]
@@ -30,7 +36,12 @@ async fn teachers_can_open_both_personal_and_group_schedules() {
         "Personal"
     );
     assert_eq!(
-        client.schedule(270, week(), "group:270").await.unwrap()[0].subjects[0].discipline,
+        client
+            .schedule(ScheduleScope::Group(270), week())
+            .await
+            .unwrap()[0]
+            .subjects[0]
+            .discipline,
         "Group 270"
     );
 }
@@ -39,7 +50,10 @@ async fn teachers_can_open_both_personal_and_group_schedules() {
 async fn files_and_homework_are_discovered_and_downloaded() {
     let college = College::start(false).await;
     let client = college.login().await;
-    let days = client.schedule(269, week(), "personal").await.unwrap();
+    let days = client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     assert_eq!(days.len(), 2);
     for day in days {
         assert_eq!(day.subjects[0].extra_data.homework.files, [10]);
@@ -87,7 +101,10 @@ async fn lesson_request_limit_counts_homework_and_webinars_separately() {
         )))
         .mount(&college.server)
         .await;
-    let days = client.schedule(269, week(), "personal").await.unwrap();
+    let days = client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     let subjects = &days[0].subjects;
     assert_eq!(
         subjects[0].extra_data.homework.webinar.as_deref(),
@@ -187,7 +204,7 @@ async fn oversized_responses_are_rejected_instead_of_truncated_and_parsed() {
         .await;
     assert!(
         client
-            .schedule(269, week(), "personal")
+            .schedule(ScheduleScope::Student, week())
             .await
             .unwrap_err()
             .to_string()
@@ -200,7 +217,10 @@ async fn file_redirects_stay_on_the_workspace_origin() {
     let college = College::start(false).await;
     let other = wiremock::MockServer::start().await;
     let client = college.login().await;
-    client.schedule(269, week(), "personal").await.unwrap();
+    client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     let redirect = Mock::given(path("/api/timetable/students/self/lessons/7/files/10"))
         .respond_with(
             ResponseTemplate::new(302)
@@ -218,7 +238,10 @@ async fn file_redirects_stay_on_the_workspace_origin() {
 async fn same_origin_file_redirects_are_followed() {
     let college = College::start(false).await;
     let client = college.login().await;
-    client.schedule(269, week(), "personal").await.unwrap();
+    client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     Mock::given(path("/api/timetable/students/self/lessons/7/files/10"))
         .respond_with(ResponseTemplate::new(302).insert_header("Location", "/download/final.pdf"))
         .with_priority(1)
@@ -248,9 +271,15 @@ async fn unchanged_references_share_storage_and_updates_preserve_snapshots() {
     use std::sync::Arc;
     let college = College::start(false).await;
     let client = college.login().await;
-    client.schedule(269, week(), "personal").await.unwrap();
+    client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     let first = client.references().await;
-    client.schedule(269, week(), "personal").await.unwrap();
+    client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     assert!(Arc::ptr_eq(&first, &client.references().await));
     let mut update = (*first).clone();
     update.halls.get_mut(&389).unwrap().number = "402".into();
@@ -299,7 +328,10 @@ async fn account_switch_replaces_session_and_clears_private_state() {
 async fn file_redirect_loops_are_bounded() {
     let college = College::start(false).await;
     let client = college.login().await;
-    client.schedule(269, week(), "personal").await.unwrap();
+    client
+        .schedule(ScheduleScope::Student, week())
+        .await
+        .unwrap();
     Mock::given(path("/api/timetable/students/self/lessons/7/files/10"))
         .respond_with(ResponseTemplate::new(302).insert_header(
             "Location",
@@ -536,4 +568,25 @@ async fn slow_homework_keeps_the_timetable_and_completed_webinar() {
         homework.webinar.as_deref(),
         Some("https://meet.example/day")
     );
+}
+
+#[tokio::test]
+async fn teacher_can_read_a_week_saved_under_the_original_cache_key() {
+    let college = College::start(true).await;
+    let server = telegram_server().await;
+    let app = app(&college, &server).await;
+    let account = app.sign_in(42, "user", "password").await.unwrap();
+    let view = View::own(&account, week().start);
+    let saved = ktk_schedule::model::ScheduleDay {
+        date: view.date.to_string(),
+        ..Default::default()
+    };
+    app.storage
+        .save_schedule(42, "teacher:TEACHER", &view.week().to_string(), &[saved])
+        .await
+        .unwrap();
+    college.offline.store(true, Ordering::SeqCst);
+    let loaded = app.load(&account, &view, false).await.unwrap();
+    assert!(loaded.stale);
+    assert_eq!(loaded.days[0].date, view.date.to_string());
 }

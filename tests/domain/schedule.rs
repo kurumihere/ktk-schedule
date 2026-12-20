@@ -239,12 +239,12 @@ fn personal_scope_uses_the_linked_subgroup_not_a_global_default() {
     a.personal_subgroup = "right".into();
     a.subgroup = "right".into();
     let mut v = View::own(&a, date());
-    assert_eq!(v.scope(&a), "personal");
+    assert_eq!(v.scope(&a), ScheduleScope::Student);
     v.subgroup = "left".into();
-    assert_eq!(v.scope(&a), "group:269");
+    assert_eq!(v.scope(&a), ScheduleScope::Group(269));
     v.group = Some(270);
     v.select_date(shift(date(), 7).unwrap());
-    assert_eq!(v.scope(&a), "group:270");
+    assert_eq!(v.scope(&a), ScheduleScope::Group(270));
 }
 
 #[test]
@@ -266,4 +266,20 @@ fn nullable_records_preserve_wire_names_and_reject_wrong_types() {
     assert!(serde_json::from_value::<Preset>(json!({"ID": "bad"})).is_err());
     assert!(serde_json::from_value::<ScheduleDay>(json!({"Date": null})).is_err());
     assert!(serde_json::from_value::<ExtendedData>(json!({"Remote": null})).is_err());
+}
+
+#[test]
+fn schedule_scopes_preserve_existing_storage_keys() {
+    let mut a = account();
+    let mut v = View::own(&a, date());
+    assert_eq!(a.schedule_key(v.scope(&a)), "personal");
+    v.show_all = true;
+    assert_eq!(v.scope(&a), ScheduleScope::Group(269));
+    assert_eq!(a.schedule_key(v.scope(&a)), "group:269");
+    a.teacher_hash = "T-42".into();
+    assert_eq!(v.scope(&a), ScheduleScope::Teacher);
+    assert_eq!(a.schedule_key(v.scope(&a)), "teacher:T-42");
+    v.group = Some(270);
+    assert_eq!(v.scope(&a), ScheduleScope::Group(270));
+    assert_eq!(a.schedule_key(v.scope(&a)), "group:270");
 }

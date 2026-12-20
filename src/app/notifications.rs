@@ -44,7 +44,7 @@ impl App {
         if day.subjects.is_empty() {
             return Ok(());
         }
-        let is_personal = view.scope(account) == "personal";
+        let is_personal = view.scope(account) == ScheduleScope::Student;
         if !non_school_day_scoped(day, &view, !account.teacher_hash.is_empty(), is_personal) {
             self.show_loaded(account, &view, None, &loaded).await?;
         }

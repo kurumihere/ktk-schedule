@@ -3,20 +3,20 @@ use super::*;
 impl App {
     pub(super) async fn persist_week(
         &self,
-        id: i64,
-        scope: &str,
+        account: &Account,
+        scope: ScheduleScope,
         week: &str,
         cached: &mut CachedWeek,
     ) {
         if cached.dirty {
             match self
                 .storage
-                .save_schedule(id, scope, week, &cached.days)
+                .save_schedule(account.id, &account.schedule_key(scope), week, &cached.days)
                 .await
             {
                 Ok(()) => cached.dirty = false,
                 Err(error) => {
-                    tracing::warn!(user_id = id, %error, "could not persist schedule cache")
+                    tracing::warn!(user_id = account.id, %error, "could not persist schedule cache")
                 }
             }
         }
@@ -26,19 +26,20 @@ impl App {
         &self,
         account: &Account,
         session: &Session,
-        scope: &str,
+        scope: ScheduleScope,
     ) -> Result<bool> {
         let id = account.id;
-        if scope.starts_with("group:") {
+        if matches!(scope, ScheduleScope::Group(_)) {
             // Access applies to the whole group, including previously cached weeks.
-            let group = scope.to_owned();
             self.schedules
                 .invalidate_entries_if(move |(user, _, cached, _), _| {
-                    *user == id && cached == &group
+                    *user == id && *cached == scope
                 })
                 .map_err(|e| anyhow!("{e}"))?;
-            self.storage.delete_schedules(id, scope).await?;
-            if self.session_alive(account, session).await {
+            self.storage
+                .delete_schedules(id, &account.schedule_key(scope))
+                .await?;
+            if self.session_alive(session).await {
                 self.persist_cookies(id, session).await;
                 return Ok(true);
             }
@@ -60,7 +61,7 @@ impl App {
     ) -> Result<Loaded> {
         let scope = view.scope(account);
         let session = self.session(account).await?;
-        let key = (account.id, session.generation, scope.clone(), view.week());
+        let key = (account.id, session.generation, scope, view.week());
         if refresh {
             self.schedules.invalidate(&key).await;
         }
@@ -68,8 +69,7 @@ impl App {
         let client = &session.client;
         let result = self
             .schedules
-            .try_get_with(key.clone(), async {
-                let group = view.group.unwrap_or(account.group_id);
+            .try_get_with(key, async {
                 let requested = Week::new(view.week());
                 let permit = self
                     .circuit
@@ -77,7 +77,7 @@ impl App {
                     .ok_or_else(|| anyhow!("workspace is temporarily unavailable"))?;
                 let result = tokio::time::timeout(
                     Duration::from_secs(45),
-                    client.timetable(group, requested, &scope),
+                    client.timetable(scope, requested),
                 )
                 .await
                 .map_err(anyhow::Error::from)
@@ -92,23 +92,14 @@ impl App {
         let failure = match result {
             Ok(cached) => {
                 let mut cached = cached.lock().await;
-                if account.teacher_hash.is_empty() {
-                    let include = |day: &ScheduleDay, subject: &Subject| {
-                        (inline || day_date(&day.date, self.config.timezone) == Some(view.date))
-                            && visible(subject, view, false, scope == "personal")
-                    };
-                    client
-                        .lesson_extras(
-                            &mut cached,
-                            scope.strip_prefix("group:"),
-                            &week,
-                            !inline,
-                            include,
-                        )
-                        .await;
-                }
-                self.persist_week(account.id, &scope, &week, &mut cached)
+                let include = |day: &ScheduleDay, subject: &Subject| {
+                    (inline || day_date(&day.date, self.config.timezone) == Some(view.date))
+                        && visible(subject, view, false, scope == ScheduleScope::Student)
+                };
+                client
+                    .lesson_extras(&mut cached, scope, &week, !inline, include)
                     .await;
+                self.persist_week(account, scope, &week, &mut cached).await;
                 let days = cached.days.clone();
                 drop(cached);
                 // Empty weeks may still be awaiting publication.
@@ -124,7 +115,7 @@ impl App {
             }
             Err(error) if workspace::unauthorized(&error) => {
                 if !self
-                    .session_survives_denial(account, &session, &scope)
+                    .session_survives_denial(account, &session, scope)
                     .await?
                 {
                     return Err(LoginRequired.into());
@@ -133,7 +124,11 @@ impl App {
             }
             Err(error) => unshare(error),
         };
-        if let Some(days) = self.storage.schedule(account.id, &scope, &week).await? {
+        if let Some(days) = self
+            .storage
+            .schedule(account.id, &account.schedule_key(scope), &week)
+            .await?
+        {
             tracing::warn!(
                 user_id = account.id,
                 "using saved schedule after workspace failure"
@@ -345,7 +340,7 @@ impl App {
     ) -> Result<(String, usize)> {
         let now = self.now();
         let teacher = !account.teacher_hash.is_empty();
-        let is_personal = view.scope(account) == "personal";
+        let is_personal = view.scope(account) == ScheduleScope::Student;
         let mut file_count = 0;
         let mut text = match self.selected_day(loaded, view.date) {
             Some(day) if !non_school_day_scoped(day, view, teacher, is_personal) => {
@@ -431,7 +426,7 @@ impl App {
             self.config.timezone,
             file_count,
             teacher,
-            view.scope(account) == "personal",
+            view.scope(account) == ScheduleScope::Student,
         );
         self.present(account.id, message, &text, keyboard, view)
             .await

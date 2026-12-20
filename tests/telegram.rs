@@ -472,7 +472,11 @@ async fn logout_removes_credentials_and_all_user_state_and_disables_old_buttons(
     assert!(app.storage.view(42, 100).await.unwrap().is_none());
     assert!(
         app.storage
-            .schedule(42, &view.scope(&a), &view.week().to_string())
+            .schedule(
+                42,
+                &a.schedule_key(view.scope(&a)),
+                &view.week().to_string()
+            )
             .await
             .unwrap()
             .is_none()

@@ -31,6 +31,13 @@ pub enum Screen {
     GroupInput,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ScheduleScope {
+    Student,
+    Teacher,
+    Group(i64),
+}
+
 impl View {
     pub fn own(a: &crate::storage::Account, date: NaiveDate) -> Self {
         Self {
@@ -48,15 +55,15 @@ impl View {
     pub fn select_date(&mut self, date: NaiveDate) {
         self.date = date;
     }
-    pub fn scope(&self, a: &crate::storage::Account) -> String {
+    pub fn scope(&self, a: &crate::storage::Account) -> ScheduleScope {
         if let Some(group) = self.group {
-            format!("group:{group}")
+            ScheduleScope::Group(group)
         } else if !a.teacher_hash.is_empty() {
-            format!("teacher:{}", a.teacher_hash)
+            ScheduleScope::Teacher
         } else if self.show_all || self.subgroup != a.personal_subgroup {
-            format!("group:{}", a.group_id)
+            ScheduleScope::Group(a.group_id)
         } else {
-            "personal".into()
+            ScheduleScope::Student
         }
     }
 }

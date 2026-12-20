@@ -27,7 +27,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 pub type Telegram = Throttle<Bot>;
-type ScheduleKey = (i64, u64, String, NaiveDate);
+type ScheduleKey = (i64, u64, ScheduleScope, NaiveDate);
 
 /// The saved session cannot be used for this request.
 #[derive(Debug)]

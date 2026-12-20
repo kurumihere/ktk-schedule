@@ -16,7 +16,12 @@ fn lessons(
         .map(render::timings)
         .unwrap_or_default();
     let mut result = BTreeMap::<i64, Vec<String>>::new();
-    for lesson in visible_subjects_scoped(day, view, teacher, view.scope(account) == "personal") {
+    for lesson in visible_subjects_scoped(
+        day,
+        view,
+        teacher,
+        view.scope(account) == ScheduleScope::Student,
+    ) {
         if !(1..=100).contains(&lesson.pair) {
             continue;
         }
@@ -113,9 +118,7 @@ impl App {
             };
             let result = tokio::time::timeout(
                 Duration::from_secs(20),
-                session
-                    .client
-                    .timetable(account.group_id, Week::new(start), &scope),
+                session.client.timetable(scope, Week::new(start)),
             )
             .await
             .map_err(anyhow::Error::from)
@@ -123,7 +126,7 @@ impl App {
             permit.finish(result.is_ok() || result.as_ref().is_err_and(workspace::unauthorized));
             let days = match result {
                 Err(error) if workspace::unauthorized(&error) => {
-                    self.session_survives_denial(&account, &session, &scope)
+                    self.session_survives_denial(&account, &session, scope)
                         .await?;
                     return Ok(());
                 }
@@ -145,7 +148,7 @@ impl App {
                 }
                 if old.get(&date).is_some_and(|saved| *saved != current) {
                     self.schedules
-                        .invalidate(&(id, session.generation, scope.clone(), start))
+                        .invalidate(&(id, session.generation, scope, start))
                         .await;
                 }
                 new.insert(date, current);

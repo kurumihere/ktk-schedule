@@ -3,7 +3,7 @@ pub(crate) use alerts::Snapshot;
 
 use crate::{
     credentials::Cipher,
-    model::{ReferenceData, ScheduleDay, SessionRecord, View},
+    model::{ReferenceData, ScheduleDay, ScheduleScope, SessionRecord, View},
 };
 use anyhow::{Result, ensure};
 use chrono::{NaiveTime, Timelike};
@@ -37,6 +37,15 @@ pub(crate) struct MenuAccount {
 }
 
 impl Account {
+    /// These keys also bind encrypted weeks to their original scope.
+    pub fn schedule_key(&self, scope: ScheduleScope) -> String {
+        match scope {
+            ScheduleScope::Student => "personal".into(),
+            ScheduleScope::Teacher => format!("teacher:{}", self.teacher_hash),
+            ScheduleScope::Group(id) => format!("group:{id}"),
+        }
+    }
+
     pub fn notification_time(&self, default: NaiveTime) -> NaiveTime {
         self.notify_minute
             .and_then(|m| NaiveTime::from_num_seconds_from_midnight_opt((m * 60) as u32, 0))

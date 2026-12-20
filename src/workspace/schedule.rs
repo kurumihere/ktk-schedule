@@ -24,42 +24,43 @@ impl CachedWeek {
 }
 
 impl Workspace {
-    pub async fn schedule(&self, group: i64, week: Week, scope: &str) -> Result<Vec<ScheduleDay>> {
-        let mut cached = CachedWeek::new(self.timetable(group, week, scope).await?);
-        if !scope.starts_with("teacher:") && self.teacher.is_empty() {
-            self.lesson_extras(
-                &mut cached,
-                scope.strip_prefix("group:"),
-                &week.start.to_string(),
-                true,
-                |_, _| true,
-            )
-            .await;
+    pub(crate) fn personal_scope(&self) -> ScheduleScope {
+        if self.teacher.is_empty() {
+            ScheduleScope::Student
+        } else {
+            ScheduleScope::Teacher
         }
+    }
+
+    pub async fn schedule(&self, scope: ScheduleScope, week: Week) -> Result<Vec<ScheduleDay>> {
+        let mut cached = CachedWeek::new(self.timetable(scope, week).await?);
+        let start = week.start.to_string();
+        self.lesson_extras(&mut cached, scope, &start, true, |_, _| true)
+            .await;
         Ok(Arc::unwrap_or_clone(cached.days))
     }
 
     pub(crate) async fn timetable(
         &self,
-        group: i64,
+        scope: ScheduleScope,
         week: Week,
-        scope: &str,
     ) -> Result<Vec<ScheduleDay>> {
-        let week_start = week.start.to_string();
-        let result = if scope.starts_with("group:") {
-            let group = group.to_string();
-            self.call(
-                ServerFn::Group,
-                &[("groupId", &group), ("weekStart", &week_start)],
-            )
-            .await?
-        } else {
-            let function = if scope.starts_with("teacher:") || !self.teacher.is_empty() {
-                ServerFn::Teacher
-            } else {
-                ServerFn::Student
-            };
-            self.call(function, &[("weekStart", &week_start)]).await?
+        ensure!(
+            matches!(scope, ScheduleScope::Group(_)) || scope == self.personal_scope(),
+            "personal schedule does not match the session role"
+        );
+        let start = week.start.to_string();
+        let fields = [("weekStart", start.as_str())];
+        let result = match scope {
+            ScheduleScope::Student => self.call(ServerFn::Student, &fields).await?,
+            ScheduleScope::Teacher => self.call(ServerFn::Teacher, &fields).await?,
+            ScheduleScope::Group(id) => {
+                self.call(
+                    ServerFn::Group,
+                    &[("groupId", &id.to_string()), ("weekStart", &start)],
+                )
+                .await?
+            }
         };
         if let Some(error) = server_error(&result) {
             return Err(error);
@@ -73,11 +74,20 @@ impl Workspace {
     pub(crate) async fn lesson_extras(
         &self,
         week: &mut CachedWeek,
-        group: Option<&str>,
+        scope: ScheduleScope,
         week_start: &str,
         homework: bool,
         visible: impl Fn(&ScheduleDay, &Subject) -> bool,
     ) {
+        if !self.teacher.is_empty() {
+            return;
+        }
+        let group = match scope {
+            ScheduleScope::Student => None,
+            ScheduleScope::Group(id) => Some(id.to_string()),
+            ScheduleScope::Teacher => return,
+        };
+        let group = group.as_deref();
         let mut wanted = HashSet::new();
         'days: for day in week.days.iter() {
             for subject in &day.subjects {
