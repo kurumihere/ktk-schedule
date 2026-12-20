@@ -19,6 +19,5 @@ backups/
 *.sqlite3-wal
 .env.*
 !.env.example
-*.har
 /data/
 /dist/
