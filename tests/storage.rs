@@ -69,6 +69,14 @@ async fn account_settings_and_independent_views_survive_a_restart() {
         "education_system_auth_session=A"
     );
     assert_eq!(store.view(42, 1).await.unwrap(), Some(first));
+    let pool = raw(&path).await;
+    let versions: Vec<i64> =
+        sqlx::query_scalar("SELECT version FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(versions.first(), Some(&12));
+    pool.close().await;
     assert_eq!(store.view(42, 2).await.unwrap(), Some(second));
     assert!(store.view(43, 1).await.unwrap().is_none());
     store.close().await;
@@ -371,15 +379,10 @@ async fn database_at(path: &std::path::Path, version: i64) -> SqlitePool {
     )
     .await
     .unwrap();
-    let mut migrations = sqlx::migrate!();
-    migrations.migrations = std::borrow::Cow::Owned(
-        migrations
-            .iter()
-            .filter(|m| m.version <= version)
-            .cloned()
-            .collect(),
-    );
-    migrations.run(&pool).await.unwrap();
+    sqlx::migrate!("./migrations/legacy")
+        .run_to(version, &pool)
+        .await
+        .unwrap();
     pool
 }
 
