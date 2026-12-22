@@ -135,22 +135,45 @@ pub fn short_day(date: NaiveDate) -> String {
     )
 }
 
-/// Telegram measures text length in UTF-16 code units.
-pub fn fit_text(text: &str, limit: usize) -> String {
-    if text.encode_utf16().count() <= limit {
-        return text.into();
-    }
+/// Maximum message length in UTF-16 code units.
+pub(crate) const MESSAGE_LIMIT: usize = 4096;
+
+/// Return the longest prefix that fits without splitting a Unicode scalar.
+fn prefix(text: &str, limit: usize) -> &str {
     let mut used = 0;
-    let mut out = String::new();
-    for c in text.chars() {
-        if used + c.len_utf16() + 1 > limit {
-            break;
+    for (index, ch) in text.char_indices() {
+        used += ch.len_utf16();
+        if used > limit {
+            return &text[..index];
         }
-        out.push(c);
-        used += c.len_utf16();
     }
-    if limit > 0 {
-        out.push('…');
+    text
+}
+
+/// Fit a single editable message, reserving room for an ellipsis when needed.
+pub fn fit_text(text: &str, limit: usize) -> String {
+    let head = prefix(text, limit);
+    if head.len() == text.len() || limit == 0 {
+        return head.to_owned();
     }
-    out
+    format!("{}…", prefix(head, limit - 1))
+}
+
+/// Split a report at line boundaries whenever a whole line fits.
+pub(crate) fn message_parts(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if text.is_empty() {
+            return None;
+        }
+        let mut part = prefix(text, MESSAGE_LIMIT);
+        if part.len() < text.len()
+            && let Some((lines, _)) = part.rsplit_once('\n')
+            && !lines.trim().is_empty()
+        {
+            part = &part[..lines.len() + 1];
+        }
+        text = &text[part.len()..];
+        Some(part)
+    })
+    .filter(|part| !part.trim().is_empty())
 }

@@ -151,7 +151,10 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
                 if day.show_all { "all" } else { &day.subgroup },
             ),
             render::inline_day(date, date == today),
-            InputMessageContent::Text(InputMessageContentText::new(render::fit_text(&text, 4096))),
+            InputMessageContent::Text(InputMessageContentText::new(render::fit_text(
+                &text,
+                render::MESSAGE_LIMIT,
+            ))),
         )
         .description(render::inline_title(group, &day));
         articles.push(InlineQueryResult::Article(article));

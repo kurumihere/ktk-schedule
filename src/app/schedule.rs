@@ -290,7 +290,7 @@ impl App {
     pub async fn send(&self, id: i64, text: &str) -> Result<Message> {
         Ok(self
             .bot
-            .send_message(ChatId(id), render::fit_text(text, 4096))
+            .send_message(ChatId(id), render::fit_text(text, render::MESSAGE_LIMIT))
             .await?)
     }
 
@@ -469,7 +469,7 @@ impl App {
         text: &str,
         keyboard: InlineKeyboardMarkup,
     ) -> Result<MessageId> {
-        let text = render::fit_text(text, 4096);
+        let text = render::fit_text(text, render::MESSAGE_LIMIT);
         let message = if let Some(message) = message {
             match self
                 .bot

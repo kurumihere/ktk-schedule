@@ -173,7 +173,10 @@ impl App {
             return Ok(());
         }
         if let Some(message) = changes(&old, &new) {
-            self.send(id, &message).await?;
+            // Commit the snapshot only after Telegram accepts the entire report.
+            for part in render::message_parts(&message) {
+                self.bot.send_message(ChatId(id), part).await?;
+            }
         }
         self.storage.save_alert_snapshot(id, &new).await
     }

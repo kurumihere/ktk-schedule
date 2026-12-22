@@ -1248,7 +1248,9 @@ async fn change_alerts_survive_restart_and_report_moves_without_fetching_homewor
     app.storage.close().await;
     drop(app);
     let app = digital_app(&digital, &server, db.to_str().unwrap()).await;
-    let mut week = digital_week("2026-08-31", "Math", "left", "269");
+    // A long replacement must reach the recipient before the snapshot advances.
+    let name = "📚".repeat(2200) + "Math";
+    let mut week = digital_week("2026-08-31", &name, "left", "269");
     week["result"]["days"][1]["pages"][0]["pairs"][0]["pairNumber"] = json!(2);
     week["result"]["references"]["auditoriums"][0]["code"] = json!("402");
     week["result"]["references"]["teachers"][0]["surname"] = json!("Smith");
@@ -1259,8 +1261,16 @@ async fn change_alerts_survive_restart_and_report_moves_without_fetching_homewor
         .await;
     app.check_changes(42, date()).await.unwrap();
     let messages = sent_messages(&server).await;
-    assert_eq!(messages.len(), 1);
-    let text = messages[0]["text"].as_str().unwrap();
+    assert!(messages.len() > 1);
+    let mut text = String::new();
+    for message in &messages {
+        let part = message["text"].as_str().unwrap();
+        assert!(!part.trim().is_empty() && part.encode_utf16().count() <= 4096);
+        text.push_str(part);
+    }
+    assert!(text.contains(&name));
+    app.check_changes(42, date()).await.unwrap();
+    assert_eq!(sent_messages(&server).await.len(), messages.len());
     for part in [
         "Изменения в расписании",
         "1 пара",
