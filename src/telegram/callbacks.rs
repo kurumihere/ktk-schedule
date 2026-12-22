@@ -159,7 +159,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     }))
     .boxed()
     .buffer_unordered(3)
-    .collect::<Vec<_>>()
+    .for_each(|()| std::future::ready(()))
     .await;
     Ok(())
 }

@@ -256,7 +256,10 @@ async fn announce(app: &App, message: &Message, text: &str) -> Result<()> {
         app.send(id, crate::messages::NO_RECIPIENTS).await?;
         return Ok(());
     }
-    let results = stream::iter(recipients.into_iter().map(|recipient| async move {
+    let total = recipients.len();
+    let body = render::fit_text(text, render::MESSAGE_LIMIT);
+    let text = body.as_str();
+    let sent = stream::iter(recipients.into_iter().map(|recipient| async move {
         if let Some(reply_id) = reply_id
             && text.is_empty()
         {
@@ -266,17 +269,17 @@ async fn announce(app: &App, message: &Message, text: &str) -> Result<()> {
                 .map(|_| ())
         } else {
             app.bot
-                .send_message(ChatId(recipient), render::fit_text(text, 4096))
+                .send_message(ChatId(recipient), text)
                 .await
                 .map(|_| ())
         }
     }))
     .boxed()
     .buffer_unordered(4)
-    .collect::<Vec<_>>()
+    .filter(|result| std::future::ready(result.is_ok()))
+    .count()
     .await;
-    let sent = results.iter().filter(|r| r.is_ok()).count();
-    app.send(id, &render::announce_done(sent, results.len() - sent))
+    app.send(id, &render::announce_done(sent, total - sent))
         .await?;
     Ok(())
 }
