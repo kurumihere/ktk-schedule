@@ -7,6 +7,15 @@ fn dates_and_academic_weeks_match_the_existing_interface() {
         assert_eq!(parse_date(input, date()).unwrap(), date());
     }
     assert!(parse_date("31.02", date()).is_err());
+    // The week of September 1st 2026 starts on August 31st but belongs to 2026/27.
+    assert_eq!(
+        academic_year_start(NaiveDate::from_ymd_opt(2026, 9, 3).unwrap()).year(),
+        2026
+    );
+    assert_eq!(
+        academic_year_start(NaiveDate::from_ymd_opt(2026, 8, 28).unwrap()).year(),
+        2025
+    );
     assert_eq!(
         render::week_label(date()),
         "Неделя 1 (с 31 августа по 05 сентября)"
@@ -32,27 +41,6 @@ fn dates_far_from_today_are_rejected_and_week_labels_never_panic() {
     for extreme in [NaiveDate::MIN, NaiveDate::MAX] {
         assert!(render::week_label(extreme).starts_with("Неделя "));
     }
-}
-
-#[test]
-fn weeks_know_their_academic_year_and_sessions_hide_their_cookies() {
-    // The week of September 1st 2026 starts on August 31st but belongs to 2026/27.
-    assert_eq!(
-        academic_year_start(NaiveDate::from_ymd_opt(2026, 9, 3).unwrap()).year(),
-        2026
-    );
-    assert_eq!(
-        academic_year_start(NaiveDate::from_ymd_opt(2026, 8, 28).unwrap()).year(),
-        2025
-    );
-    let record = SessionRecord {
-        cookie: "education_system_auth_session=SECRET".into(),
-        ..Default::default()
-    };
-    assert!(
-        !format!("{record:?}").contains("SECRET"),
-        "cookies are never logged"
-    );
 }
 
 #[test]

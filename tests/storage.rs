@@ -292,7 +292,9 @@ async fn cache_payloads_are_encrypted_and_cannot_be_swapped_between_rows() {
         .await
         .unwrap();
     let a = account(42);
-    store.save_account(&a, &session("A")).await.unwrap();
+    let record = session("private-cookie-marker");
+    assert!(!format!("{record:?}").contains("private-cookie-marker"));
+    store.save_account(&a, &record).await.unwrap();
     store
         .save_account(&account(43), &session("B"))
         .await
@@ -358,6 +360,8 @@ async fn cache_payloads_are_encrypted_and_cannot_be_swapped_between_rows() {
         .await
         .unwrap();
     assert!(store.session(43).await.is_err());
+    store.check_secret().await.unwrap();
+    assert!(store.check_database().await.is_err());
     sqlx::query(
         "UPDATE schedules SET data=? WHERE user_id=42 AND scope='personal' AND week='2026-08-31'",
     )
