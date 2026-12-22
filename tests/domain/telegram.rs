@@ -130,55 +130,55 @@ fn inline_queries_name_a_group_subgroup_and_date() {
 
 #[test]
 fn bot_texts_stay_short_neutral_and_free_of_promotion() {
+    use ktk_schedule::messages::*;
     let account = account();
-    let texts = [
-        ktk_schedule::messages::HELP.to_owned(),
-        ktk_schedule::messages::LOGIN_FIRST.to_owned(),
-        ktk_schedule::messages::LOGIN_AGAIN.to_owned(),
-        ktk_schedule::messages::LOGIN_USAGE.to_owned(),
-        ktk_schedule::messages::LOGIN_CANCELLED.to_owned(),
-        ktk_schedule::messages::LOGIN_REJECTED.to_owned(),
-        ktk_schedule::messages::SITE_DOWN.to_owned(),
-        ktk_schedule::messages::TOO_MANY_LOGINS.to_owned(),
-        ktk_schedule::messages::HELP_NOTIFICATIONS.to_owned(),
-        ktk_schedule::messages::LOGGED_OUT.to_owned(),
-        ktk_schedule::messages::PRIVATE_ONLY.to_owned(),
-        ktk_schedule::messages::FOREIGN_BUTTONS.to_owned(),
-        ktk_schedule::messages::STALE_MESSAGE.to_owned(),
-        ktk_schedule::messages::REQUEST_FAILED.to_owned(),
-        ktk_schedule::messages::SCHEDULE_FAILED.to_owned(),
-        ktk_schedule::messages::TIMEOUT.to_owned(),
-        ktk_schedule::messages::DATE_FORMAT.to_owned(),
-        ktk_schedule::messages::notify_saved("07:30"),
-        ktk_schedule::messages::NOTIFY_OFF.to_owned(),
-        ktk_schedule::messages::GROUP_PROMPT.to_owned(),
-        ktk_schedule::messages::GROUP_FORMAT.to_owned(),
-        ktk_schedule::messages::UNKNOWN_COMMAND.to_owned(),
-        ktk_schedule::messages::NO_ACCESS.to_owned(),
-        ktk_schedule::messages::ANNOUNCE_HINT.to_owned(),
-        ktk_schedule::messages::ANNOUNCE_USAGE.to_owned(),
-        ktk_schedule::messages::NO_RECIPIENTS.to_owned(),
-        ktk_schedule::messages::NO_FILES.to_owned(),
-        ktk_schedule::messages::FILES_OFFLINE.to_owned(),
-        ktk_schedule::messages::NO_PAIRS_THIS_WEEK.to_owned(),
-        ktk_schedule::messages::STALE_SCHEDULE.to_owned(),
+    let replies = [
+        HELP,
+        LOGIN_FIRST,
+        LOGIN_AGAIN,
+        LOGIN_USAGE,
+        LOGIN_CANCELLED,
+        LOGIN_REJECTED,
+        SITE_DOWN,
+        TOO_MANY_LOGINS,
+        HELP_NOTIFICATIONS,
+        LOGGED_OUT,
+        PRIVATE_ONLY,
+        FOREIGN_BUTTONS,
+        STALE_MESSAGE,
+        REQUEST_FAILED,
+        SCHEDULE_FAILED,
+        TIMEOUT,
+        DATE_FORMAT,
+        NOTIFY_OFF,
+        GROUP_PROMPT,
+        GROUP_FORMAT,
+        UNKNOWN_COMMAND,
+        NO_ACCESS,
+        ANNOUNCE_HINT,
+        ANNOUNCE_USAGE,
+        NO_RECIPIENTS,
+        NO_FILES,
+        FILES_OFFLINE,
+        NO_PAIRS_THIS_WEEK,
+        STALE_SCHEDULE,
+        INLINE_LOGIN,
+    ];
+    let examples = [
+        notify_saved("07:30"),
         render::signed_in(&account),
         render::announce_done(3, 1),
         render::file_failed("task.pdf"),
         render::no_pairs(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap(), false),
-        ktk_schedule::messages::INLINE_LOGIN.to_owned(),
         render::shared_header(269, &View::own(&account, date())),
         render::inline_day(date(), true),
     ];
-    let texts: Vec<String> = texts
+    let commands = render::commands(true).into_iter().map(|(_, text)| text);
+    for text in replies
         .into_iter()
-        .chain(
-            render::commands(true)
-                .iter()
-                .map(|(_, description)| description.to_string()),
-        )
-        .collect();
-    for text in &texts {
+        .chain(examples.iter().map(String::as_str))
+        .chain(commands)
+    {
         let lower = format!(" {} ", text.to_lowercase());
         for word in [
             "привет",

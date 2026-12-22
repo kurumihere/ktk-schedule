@@ -276,9 +276,18 @@ async fn refresh_button_fetches_new_data_and_updates_the_existing_message() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
-    let a = app.sign_in(42, "user", "password").await.unwrap();
-    let view = View::own(&a, date());
-    app.show(&a, &view, None, false).await.unwrap();
+    app.sign_in(42, "user", "password").await.unwrap();
+    handle_message(app.clone(), message(42, "/schedule 01.09.2026"))
+        .await
+        .unwrap();
+    let sent = sent_messages(&server).await;
+    let text = sent[0]["text"].as_str().unwrap();
+    assert!(text.contains("Иванова Анна Петровна"));
+    assert!(text.contains("1 пара [90 мин] | Personal"));
+    assert_eq!(
+        sent[0]["reply_markup"]["inline_keyboard"][0][1]["text"],
+        "Неделя 1 (с 31 августа по 05 сентября)"
+    );
     college.changed.store(true, Ordering::SeqCst);
     handle_callback(app.clone(), callback(42, 100, "schedule:refresh"))
         .await
@@ -416,15 +425,17 @@ async fn start_opens_the_guest_menu_and_commands_for_other_bots_are_ignored() {
     let college = College::start(false).await;
     let server = telegram_server().await;
     let app = Arc::new(app(&college, &server).await);
-    handle_message(app.clone(), message(42, "/start@test_bot"))
-        .await
-        .unwrap();
-    handle_message(app, message(42, "/start@different_bot"))
+    let mut start = message(42, "/start@test_bot");
+    start.from.as_mut().unwrap().language_code = Some("en-GB".into());
+    handle_message(app.clone(), start).await.unwrap();
+    handle_message(app.clone(), message(42, "/start@different_bot"))
         .await
         .unwrap();
     let messages = sent_messages(&server).await;
     assert_eq!(messages.len(), 1);
     let response = &messages[0];
+    assert!(!response.to_string().contains("language"));
+    assert!(app.storage.account(42).await.unwrap().is_none());
     assert!(
         response["text"]
             .as_str()
@@ -434,6 +445,11 @@ async fn start_opens_the_guest_menu_and_commands_for_other_bots_are_ignored() {
     assert_eq!(
         response["reply_markup"]["inline_keyboard"][0][0]["callback_data"],
         "menu:login"
+    );
+    handle_message(app, message(42, "/schedule")).await.unwrap();
+    assert_eq!(
+        sent_messages(&server).await.last().unwrap()["text"],
+        "Нужен вход: /login логин пароль"
     );
 }
 
@@ -513,6 +529,10 @@ async fn logout_removes_credentials_and_all_user_state_and_disables_old_buttons(
     handle_callback(app.clone(), callback(42, 100, "menu:confirm_logout"))
         .await
         .unwrap();
+    assert_eq!(
+        last_edit(&server).await["text"],
+        "Выход выполнен, данные удалены."
+    );
     assert!(app.storage.account(42).await.unwrap().is_none());
     assert!(app.storage.view(42, 100).await.unwrap().is_none());
     assert!(
@@ -854,73 +874,6 @@ async fn sent_messages(server: &wiremock::MockServer) -> Vec<Value> {
         .filter(|r| r.url.path().to_ascii_lowercase().ends_with("/sendmessage"))
         .map(|r| r.body_json().unwrap())
         .collect()
-}
-
-#[tokio::test]
-async fn english_telegram_clients_receive_russian_messages() {
-    let college = College::start(false).await;
-    let server = telegram_server().await;
-    let app = Arc::new(app(&college, &server).await);
-    let mut request = message(42, "/start");
-    request.from.as_mut().unwrap().language_code = Some("en-GB".into());
-    handle_message(app.clone(), request).await.unwrap();
-    let sent = sent_messages(&server).await;
-    assert!(!sent[0].to_string().contains("language"));
-    assert!(sent[0]["text"].as_str().unwrap().starts_with("Для доступа"));
-    assert!(app.storage.account(42).await.unwrap().is_none());
-    handle_message(app.clone(), message(42, "/schedule"))
-        .await
-        .unwrap();
-    assert_eq!(
-        sent_messages(&server).await.last().unwrap()["text"],
-        "Нужен вход: /login логин пароль"
-    );
-    app.sign_in(42, "user", "password").await.unwrap();
-    handle_message(app.clone(), message(42, "/schedule 01.09.2026"))
-        .await
-        .unwrap();
-    let sent = sent_messages(&server).await;
-    let schedule = sent.last().unwrap();
-    assert!(
-        schedule["text"]
-            .as_str()
-            .unwrap()
-            .contains("Иванова Анна Петровна")
-    );
-    assert!(
-        schedule["text"]
-            .as_str()
-            .unwrap()
-            .contains("1 пара [90 мин] | Personal")
-    );
-    assert_eq!(
-        schedule["reply_markup"]["inline_keyboard"][0][1]["text"],
-        "Неделя 1 (с 31 августа по 05 сентября)"
-    );
-    handle_inline(app.clone(), inline(42, "270 1 01.09.2026"))
-        .await
-        .unwrap();
-    let answer = inline_answer(&server).await;
-    assert_eq!(
-        answer["results"][1]["description"],
-        "Группа 270 | 1 подгруппа"
-    );
-    assert!(
-        answer["results"][1]["title"]
-            .as_str()
-            .unwrap()
-            .ends_with("Вт 01.09")
-    );
-    handle_message(app.clone(), message(42, "/logout"))
-        .await
-        .unwrap();
-    handle_callback(app.clone(), callback(42, 100, "menu:confirm_logout"))
-        .await
-        .unwrap();
-    assert_eq!(
-        last_edit(&server).await["text"],
-        "Выход выполнен, данные удалены."
-    );
 }
 
 #[tokio::test]
