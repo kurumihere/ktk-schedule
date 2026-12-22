@@ -59,7 +59,7 @@ async fn account_settings_and_independent_views_survive_a_restart() {
     let store = Storage::open(path.to_str().unwrap(), cipher())
         .await
         .unwrap();
-    store.check_secret().await.unwrap();
+    store.check_database().await.unwrap();
     let saved = store.account(42).await.unwrap().unwrap();
     assert!(saved.notify);
     assert_eq!(saved.subgroup, "right");
@@ -278,6 +278,7 @@ async fn changing_the_encryption_key_is_detected_instead_of_returning_garbage() 
     .await
     .unwrap();
     assert!(store.session(42).await.is_err());
+    assert!(store.check_database().await.is_err());
     let error = store.check_secret().await.unwrap_err();
     assert!(error.to_string().contains("CREDENTIALS_SECRET"), "{error}");
     store.close().await;

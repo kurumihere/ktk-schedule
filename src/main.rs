@@ -9,8 +9,8 @@ Usage: ktk-schedule [OPTION]
 Run without options to start the bot.
 
 Options:
-      --check    Validate settings, apply SQLite migrations and check saved
-                 session decryption without contacting Telegram or KTK
+      --check    Validate settings, apply migrations and check SQLite integrity
+                 and saved sessions without contacting Telegram or KTK
       --env      Print a sample .env file with all settings
   -V, --version  Print the version and Git revision when available
   -h, --help     Show this help
@@ -61,7 +61,7 @@ async fn main() -> Result<()> {
     if !args.is_empty() {
         let cipher = ktk_schedule::credentials::Cipher::new(&config.secret)?;
         let storage = ktk_schedule::storage::Storage::open(&config.database_path, cipher).await?;
-        let checked = storage.check_secret().await;
+        let checked = storage.check_database().await;
         storage.close().await;
         checked?;
         println!("Configuration and SQLite are ready.");

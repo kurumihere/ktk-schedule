@@ -19,8 +19,8 @@ umask 077
 target="$dir/daily-$(date +%Y%m%d).sqlite3"
 tmp=$(mktemp "$dir/.daily.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-sqlite3 "$db" ".backup '$tmp'"
-[ "$(sqlite3 "$tmp" 'PRAGMA integrity_check')" = ok ] || {
+sqlite3 -bail -cmd ".timeout 5000" "$db" ".backup '$tmp'"
+[ "$(sqlite3 -bail -readonly "$tmp" 'PRAGMA integrity_check; PRAGMA foreign_key_check;')" = ok ] || {
     echo "backup of $instance failed the integrity check" >&2
     exit 1
 }

@@ -70,7 +70,8 @@ trap rollback EXIT
 systemctl stop "$unit"
 if [[ -f $db ]]; then
   snapshot=$(as_bot mktemp "$backups/pre-deploy.XXXXXXXX.sqlite3")
-  if ! as_bot sqlite3 "$db" ".backup '$snapshot'"; then
+  if ! as_bot sqlite3 -bail "$db" ".backup '$snapshot'" ||
+     [[ $(as_bot sqlite3 -bail -readonly "$snapshot" 'PRAGMA integrity_check; PRAGMA foreign_key_check;') != ok ]]; then
     rm -f -- "$snapshot"
     exit 1
   fi

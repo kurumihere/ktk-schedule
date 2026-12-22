@@ -7,6 +7,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use chrono::{NaiveTime, Timelike};
+use futures::TryStreamExt;
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{
     SqlitePool,
@@ -158,6 +159,34 @@ impl Storage {
 
     pub async fn close(&self) {
         self.pool.close().await;
+    }
+
+    /// Check a deployment copy for structural damage, orphaned rows and unreadable sessions.
+    ///
+    /// The live bot uses [Self::check_secret] so a single damaged session cannot
+    /// prevent other accounts from starting.
+    pub async fn check_database(&self) -> Result<()> {
+        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
+            .fetch_one(&self.pool)
+            .await?;
+        ensure!(integrity == "ok", "SQLite integrity check failed");
+        ensure!(
+            sqlx::query("PRAGMA foreign_key_check")
+                .fetch_optional(&self.pool)
+                .await?
+                .is_none(),
+            "SQLite foreign key check failed"
+        );
+        let mut rows = sqlx::query_as::<_, (i64, String)>("SELECT user_id, data FROM sessions")
+            .fetch(&self.pool);
+        while let Some((id, data)) = rows.try_next().await? {
+            ensure!(
+                self.unseal::<SessionRecord>(("sessions", id), &data)
+                    .is_ok(),
+                "unreadable saved session: check CREDENTIALS_SECRET and database integrity"
+            );
+        }
+        Ok(())
     }
 
     /// Check the key against a sample of recent sessions.
