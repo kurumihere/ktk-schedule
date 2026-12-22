@@ -317,7 +317,7 @@ pub fn parse_group_id(text: &str) -> Option<i64> {
     text.trim()
         .parse::<i64>()
         .ok()
-        .filter(|g| (1..=100_000).contains(g))
+        .filter(|g| GROUP_IDS.contains(g))
 }
 
 mod alerts;

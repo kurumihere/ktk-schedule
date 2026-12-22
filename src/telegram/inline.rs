@@ -19,7 +19,7 @@ pub struct InlineRequest {
 pub fn inline_request(query: &str, today: NaiveDate) -> Option<InlineRequest> {
     let mut words = query.split_whitespace().peekable();
     let group = match words.peek().map(|word| word.parse::<i64>()) {
-        Some(Ok(group)) if (1..=100_000).contains(&group) => {
+        Some(Ok(group)) if GROUP_IDS.contains(&group) => {
             words.next();
             Some(group)
         }

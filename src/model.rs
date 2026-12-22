@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 pub(crate) const PAIR_NUMBERS: std::ops::RangeInclusive<i64> = 1..=100;
+pub(crate) const GROUP_IDS: std::ops::RangeInclusive<i64> = 1..=100_000;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "PascalCase")]
