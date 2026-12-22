@@ -69,8 +69,6 @@ pub struct Storage {
 
 impl Storage {
     /// Create the database if needed and migrate its schema in a transaction.
-    ///
-    /// Older schemas that stored credentials also require a vacuum after commit.
     pub async fn open(path: &str, cipher: Cipher) -> Result<Self> {
         if path != ":memory:"
             && let Some(parent) = Path::new(path)
@@ -93,76 +91,8 @@ impl Storage {
             .max_connections(1)
             .connect_with(options)
             .await?;
-        let store = Self { pool, cipher };
-        let mut tx = store.pool.begin().await?;
-        let had_passwords = store.migrate(&mut tx).await?;
-        tx.commit().await?;
-        if had_passwords {
-            // Reclaim pages containing credentials removed by migration 0005.
-            sqlx::query("VACUUM").execute(&store.pool).await?;
-        }
-        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
-            .execute(&store.pool)
-            .await?;
-        Ok(store)
-    }
-
-    /// Install the current schema or finish the original upgrade path.
-    ///
-    /// Version 12 represents the schema produced by versions 1 through 11.
-    /// Keep their checksums on existing databases and record version 12 without
-    /// replaying its CREATE statements. Return whether old credentials need vacuuming.
-    async fn migrate(&self, conn: &mut sqlx::SqliteConnection) -> Result<bool> {
-        use sqlx::migrate::{Migrate, Migrator};
-        const BASELINE: i64 = 12;
-        let current = sqlx::migrate!();
-        conn.ensure_migrations_table("_sqlx_migrations").await?;
-        let (first, version): (Option<i64>, Option<i64>) =
-            sqlx::query_as("SELECT MIN(version), MAX(version) FROM _sqlx_migrations")
-                .fetch_one(&mut *conn)
-                .await?;
-        let (Some(1), Some(version)) = (first, version) else {
-            current.run(conn).await?;
-            return Ok(false);
-        };
-
-        let legacy = sqlx::migrate!("./migrations/legacy");
-        let all = Migrator::with_migrations(legacy.iter().chain(current.iter()).cloned().collect());
-        if version < BASELINE {
-            all.run_to(BASELINE - 1, &mut *conn).await?;
-            if version < 10 {
-                self.clear_fallback_groups(conn).await?;
-            }
-            all.skip(&mut *conn, Some(BASELINE)).await?;
-        }
-        all.run(conn).await?;
-        Ok(version < 5)
-    }
-
-    // Before migration 0010 only the encrypted session distinguished a missing
-    // group from a real membership in the configured default group.
-    async fn clear_fallback_groups(&self, conn: &mut sqlx::SqliteConnection) -> Result<()> {
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT user_id, data FROM sessions JOIN accounts USING(user_id) WHERE group_id IS NOT NULL",
-        ).fetch_all(&mut *conn).await?;
-        let mut verified = rows.is_empty();
-        for (id, data) in rows {
-            let Ok(session) = self.unseal::<SessionRecord>(("sessions", id), &data) else {
-                continue;
-            };
-            verified = true;
-            if session.group <= 0 {
-                sqlx::query("UPDATE accounts SET group_id = NULL WHERE user_id = ?")
-                    .bind(id)
-                    .execute(&mut *conn)
-                    .await?;
-            }
-        }
-        ensure!(
-            verified,
-            "cannot verify saved group membership: check CREDENTIALS_SECRET"
-        );
-        Ok(())
+        sqlx::migrate!().run(&pool).await?;
+        Ok(Self { pool, cipher })
     }
 
     /// Wait for outstanding database users before closing the pool.

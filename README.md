@@ -31,7 +31,7 @@ Morning delivery uses the configured local time and a 30-minute catch-up window.
 
 ## SQLite and recovery
 
-New databases start at migration 12. Older databases first finish the original migrations in `migrations/legacy`. SQLx verifies their checksums and records the equivalent baseline without rebuilding the tables. Use the application to migrate both histories.
+The schema starts at `migrations/0001_initial.sql`. SQLx verifies applied migration checksums on startup. A database with a different migration history requires a one-time transfer before deployment. Create a fresh database with `--check`, copy the application tables in a transaction with foreign keys enabled, then verify row counts and run `--check` again with the original encryption secret. Keep the fresh database's `_sqlx_migrations` table intact.
 
 The bot stores account preferences separately from encrypted sessions, cached weeks, reference data, message views and alert snapshots. Login passwords are never saved. Expired sessions leave preferences intact. Signing out deletes the account and its dependent rows.
 

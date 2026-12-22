@@ -19,7 +19,7 @@
 
 - Serialize operations on the same account with the user lock. Recheck queued work after acquiring it.
 - Keep personal lessons, grades, homework and file access scoped to the user's session. Inline messages use group data.
-- Preserve the authenticated context of encrypted rows. Keep historical migration files byte-for-byte intact. Add new migrations after the current baseline.
+- Preserve the authenticated context of encrypted rows. Append schema changes as new migrations. SQLx checks the contents of applied files.
 - Exercise fresh installs and upgrades on temporary databases. Use the bot's `--check` on a copy because it applies migrations.
 - Advance delivery state only after successful delivery. Treat a missing timetable as unpublished until the site supplies usable data.
 
