@@ -119,5 +119,5 @@ impl App {
 
 pub fn notification_due(now: chrono::NaiveTime, target: chrono::NaiveTime) -> bool {
     let delta = now.signed_duration_since(target).num_seconds();
-    (0..=30 * 60).contains(&delta)
+    (0..=crate::storage::NOTIFICATION_WINDOW_SECONDS).contains(&delta)
 }

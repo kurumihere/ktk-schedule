@@ -54,7 +54,7 @@ impl Account {
     }
 }
 
-// Exclude IDs outside the Telegram range.
+pub(crate) const NOTIFICATION_WINDOW_SECONDS: i64 = 30 * 60;
 const MAX_TELEGRAM_ID: i64 = (1 << 52) - 1;
 
 pub struct Storage {
@@ -362,7 +362,7 @@ impl Storage {
         default: NaiveTime,
     ) -> Result<Vec<i64>> {
         let seconds = i64::from(now.num_seconds_from_midnight());
-        let first = (seconds - 30 * 60).max(0);
+        let first = (seconds - NOTIFICATION_WINDOW_SECONDS).max(0);
         self.notification_window(
             date,
             (first + 59) / 60,
