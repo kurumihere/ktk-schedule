@@ -1,6 +1,9 @@
+//! Invoke KTK server functions with typed arguments and session-local endpoint choices.
+
 use super::http::{JSON_LIMIT, read_body};
 use super::*;
 
+/// Resolved server function paths for the current client.
 #[derive(Clone, Default)]
 pub(super) struct Endpoints {
     pub(super) personal: String,
@@ -15,6 +18,7 @@ pub(super) struct Endpoints {
 
 macro_rules! server_functions {
     ($($name:ident => $method:ident, $path:ident, $slot:ident;)+) => {
+        /// A site operation with a fixed HTTP method and a replaceable endpoint.
         #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
         pub enum ServerFn { $($name,)+ }
 
@@ -81,6 +85,7 @@ const DEFAULT_DIGITAL_GROUP_WEBINAR: &str =
     "/_serverFn/b45e772e2c78dafc8e71009e176b018dc30498e626381ce78c54098424cb9335";
 
 impl Workspace {
+    /// Send one request to the selected endpoint and decode its Seroval response.
     async fn call_once(
         &self,
         function: ServerFn,
@@ -124,12 +129,13 @@ impl Workspace {
         decode_seroval(&raw)
     }
 
-    /// Refresh stale function IDs once after a site update.
+    /// Encode a request whose arguments are all strings.
     pub(super) async fn call(&self, function: ServerFn, fields: &[(&str, &str)]) -> Result<Value> {
         let fields: Vec<_> = fields.iter().map(|(k, v)| (*k, Field::Text(v))).collect();
         self.call_fields(function, &fields).await
     }
 
+    /// Retry a stale function ID once and cache the replacement only after success.
     pub(super) async fn call_fields(
         &self,
         function: ServerFn,

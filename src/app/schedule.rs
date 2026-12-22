@@ -1,6 +1,9 @@
+//! Load weeks, apply navigation actions and publish private or shared timetables.
+
 use super::*;
 
 impl Loaded {
+    /// Distinguish an unpublished week from a single day off.
     fn no_pairs(&self, date: NaiveDate, today: NaiveDate) -> String {
         if self.days.is_empty() && date.weekday() != chrono::Weekday::Sun {
             crate::messages::NO_PAIRS_THIS_WEEK.into()
@@ -9,6 +12,7 @@ impl Loaded {
         }
     }
 
+    /// Place the offline warning before the optional group heading.
     fn with_header(&self, header: String, mut text: String) -> String {
         if self.stale {
             return format!("{}\n\n{header}{text}", crate::messages::STALE_SCHEDULE);
@@ -19,6 +23,9 @@ impl Loaded {
 }
 
 impl App {
+    /// Save a changed week, carrying forward homework that has yet to be fetched.
+    ///
+    /// Only the offline copy receives old homework. A failed write leaves the week dirty.
     pub(super) async fn persist_week(
         &self,
         account: &Account,
@@ -53,6 +60,10 @@ impl App {
         }
     }
 
+    /// Evict denied group data and check whether personal access still works.
+    ///
+    /// A personal denial invalidates the session. A denied group must never be
+    /// served from the offline cache.
     pub(super) async fn session_survives_denial(
         &self,
         account: &Account,
@@ -79,10 +90,15 @@ impl App {
         Ok(false)
     }
 
+    /// Load the selected private day and its visible lesson details.
     pub async fn load(&self, account: &Account, view: &View, refresh: bool) -> Result<Loaded> {
         self.load_schedule(account, view, refresh, false).await
     }
 
+    /// Share a weekly fetch across requests for one session, scope and Monday.
+    ///
+    /// A refresh bypasses the in-memory week. Temporary failures may fall back to
+    /// SQLite. Inline requests omit homework and can cover multiple days.
     pub(crate) async fn load_schedule(
         &self,
         account: &Account,
@@ -173,6 +189,7 @@ impl App {
         Err(failure)
     }
 
+    /// Display a timetable or explain the failure unless Telegram has blocked delivery.
     pub async fn show_schedule_or_reply(
         &self,
         id: i64,
@@ -191,6 +208,10 @@ impl App {
         Ok(())
     }
 
+    /// Update the selected date, week picker or subgroup for one saved message.
+    ///
+    /// Only a change to the user's own subgroup updates account preferences.
+    /// The returned [CallbackOutcome] tells the caller whether to reload the week.
     pub async fn apply_schedule_callback(
         &self,
         account: &Account,
@@ -277,6 +298,7 @@ impl App {
         Ok(CallbackOutcome::Show)
     }
 
+    /// Send a single plain-text reply, shortening it to Telegram's message limit.
     pub async fn send(&self, id: i64, text: &str) -> Result<Message> {
         Ok(self
             .bot
@@ -284,6 +306,7 @@ impl App {
             .await?)
     }
 
+    /// Load the requested week and send or edit its private schedule panel.
     pub async fn show(
         &self,
         account: &Account,
@@ -324,6 +347,7 @@ impl App {
         }
     }
 
+    /// Use live reference data when available and restore the saved copy for offline rendering.
     pub(crate) async fn load_references(
         &self,
         id: i64,
@@ -346,6 +370,7 @@ impl App {
         }
     }
 
+    /// Match a site date to the local calendar day selected by the user.
     pub(crate) fn selected_day<'a>(
         &self,
         loaded: &'a Loaded,
@@ -357,6 +382,7 @@ impl App {
             .find(|day| day_date(&day.date, self.config.timezone) == Some(date))
     }
 
+    /// Build the private message and count the files attached to visible lessons.
     pub async fn render_schedule_content(
         &self,
         account: &Account,
@@ -419,6 +445,7 @@ impl App {
         Ok(loaded.with_header(render::shared_header(group, view), text))
     }
 
+    /// Render a previously loaded week without making another timetable request.
     pub async fn show_loaded(
         &self,
         account: &Account,
@@ -440,6 +467,7 @@ impl App {
             .await
     }
 
+    /// Save navigation state under the message ID Telegram actually returned.
     pub async fn present(
         &self,
         id: i64,
@@ -452,6 +480,7 @@ impl App {
         self.storage.save_view(id, message.0, view).await
     }
 
+    /// Send a new panel or edit one in place. An unchanged edit is already successful.
     pub(crate) async fn panel(
         &self,
         id: i64,

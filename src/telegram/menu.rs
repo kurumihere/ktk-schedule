@@ -1,6 +1,9 @@
+//! Private account panels, logout confirmation and delivery preferences.
+
 use super::keyboard::selected;
 use super::*;
 
+/// Refresh the statistics panel only for the configured owner.
 pub(super) async fn stats(app: &App, id: i64, message: Option<MessageId>) -> Result<()> {
     if app.config.owner_id > 0 && id == app.config.owner_id {
         let keyboard = Keyboard::new(vec![vec![button(
@@ -46,6 +49,7 @@ fn settings(a: &Account) -> Keyboard {
     Keyboard::new(rows)
 }
 
+/// Render account and subscription state without making a site request.
 pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Result<()> {
     let account = app.storage.menu_account(id).await?;
     let mut text = String::new();
@@ -94,7 +98,9 @@ pub(super) async fn home(app: &App, id: i64, message: Option<MessageId>) -> Resu
     Ok(())
 }
 
-// The caller holds the user lock. Only the latest confirmation can end a session.
+/// Dispatch a menu action while the caller holds the user lock.
+///
+/// Only the most recent confirmation message can end a session.
 pub(super) async fn open(
     app: &App,
     id: i64,
@@ -228,6 +234,7 @@ async fn account_action(
     Ok(())
 }
 
+/// Associate the next group-number reply with the message that requested it.
 pub(super) async fn prompt_group(
     app: &App,
     id: i64,
@@ -283,6 +290,7 @@ fn minute_picker(time: chrono::NaiveTime, hour: u32) -> Keyboard {
     Keyboard::new(rows)
 }
 
+/// Update morning delivery and change alerts independently.
 async fn notification_menu(
     app: &App,
     a: &mut Account,

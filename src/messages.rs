@@ -1,3 +1,5 @@
+//! Shared Russian labels and replies for Telegram.
+
 pub const LOGIN_FIRST: &str = "Нужен вход: /login логин пароль";
 pub const LOGIN_AGAIN: &str = "Сессия истекла. Нужен вход: /login логин пароль";
 pub const LOGIN_USAGE: &str = "Формат: /login логин пароль";
@@ -64,10 +66,12 @@ pub const MONTHS: [&str; 12] = [
     "декабря",
 ];
 
+/// Confirm the local delivery time selected in settings.
 pub fn notify_saved(time: impl std::fmt::Display) -> String {
     format!("Расписание будет приходить в {time}.")
 }
 
+/// Select the Russian plural form using the last two digits to handle the teens.
 fn counted(count: usize, forms: [&str; 3]) -> String {
     let noun = match (count % 100, count % 10) {
         (11..=14, _) => forms[2],
@@ -78,10 +82,12 @@ fn counted(count: usize, forms: [&str; 3]) -> String {
     format!("{count} {noun}")
 }
 
+/// Format a file count with the appropriate Russian noun form.
 pub fn file_count(count: usize) -> String {
     counted(count, ["файл", "файла", "файлов"])
 }
 
+/// Format a teaching slot count with the appropriate Russian noun form.
 pub fn pair_count(count: usize) -> String {
     counted(count, ["пара", "пары", "пар"])
 }

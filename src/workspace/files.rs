@@ -1,3 +1,5 @@
+//! Download files listed in homework responses from the active session.
+
 use super::*;
 
 impl Workspace {
@@ -9,6 +11,7 @@ impl Workspace {
             .cloned()
     }
 
+    /// Resolve a display caption for an identifier listed by this session.
     pub fn document(&self, id: i64) -> Result<Document> {
         let file = self
             .digital_file(id)
@@ -19,6 +22,9 @@ impl Workspace {
         })
     }
 
+    /// Stream an attachment to a temporary file owned by the returned path.
+    ///
+    /// The original journal, group and week determine the request URL.
     pub async fn download(&self, id: i64) -> Result<(tempfile::TempPath, String)> {
         let file = self
             .digital_file(id)
@@ -80,6 +86,8 @@ impl Workspace {
         Ok((path, caption))
     }
 }
+
+/// Supply a fallback caption and avoid appending an extension twice.
 fn file_name(caption: &str, extension: &str, id: i64) -> String {
     let caption = if caption.is_empty() {
         format!("file_{id}")

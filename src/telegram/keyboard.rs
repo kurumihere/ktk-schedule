@@ -1,3 +1,5 @@
+//! Inline keyboards for schedule navigation and subgroup selection.
+
 use super::*;
 
 pub(super) fn selected(active: bool, text: impl Into<String>) -> String {
@@ -5,6 +7,7 @@ pub(super) fn selected(active: bool, text: impl Into<String>) -> String {
     if active { format!("✅ {text}") } else { text }
 }
 
+/// Use the same filter choices in settings and on the timetable.
 pub(super) fn subgroup_buttons(prefix: &str, subgroup: &str, show_all: bool) -> [Button; 3] {
     let active = if show_all { "all" } else { subgroup };
     [
@@ -20,6 +23,7 @@ pub(super) fn subgroup_buttons(prefix: &str, subgroup: &str, show_all: bool) -> 
     })
 }
 
+/// Build controls for the selected scope and list visible days of the displayed week.
 pub fn schedule_keyboard(
     days: &[ScheduleDay],
     view: &View,
@@ -106,6 +110,7 @@ pub fn schedule_keyboard(
     Keyboard::new(rows)
 }
 
+/// Center a page of academic weeks on the selected Monday plus the paging offset.
 pub fn week_keyboard(view: &View, tz: Tz) -> Result<Keyboard> {
     let center = shift(view.week(), i64::from(view.week_offset) * 7)?;
     let mut rows = vec![vec![

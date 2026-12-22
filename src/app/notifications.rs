@@ -1,10 +1,17 @@
+//! Morning delivery, retry throttling and periodic cache maintenance.
+
 use super::*;
 
 impl App {
+    /// Attempt delivery for the given date without waiting for the scheduled time.
     pub async fn notify_one(&self, id: i64, today: NaiveDate) -> Result<()> {
         self.deliver_notification(id, today, false).await
     }
 
+    /// Recheck eligibility under the user lock before loading the timetable.
+    ///
+    /// Leave unpublished days pending. A published day with no visible lessons
+    /// counts as processed even though no message is sent.
     async fn deliver_notification(&self, id: i64, today: NaiveDate, scheduled: bool) -> Result<()> {
         let _guard = self.lock_user(id).await;
         // The recipient list may have changed while waiting for the user lock.
@@ -117,6 +124,7 @@ impl App {
     }
 }
 
+/// Check the inclusive catch-up window on the current local day.
 pub fn notification_due(now: chrono::NaiveTime, target: chrono::NaiveTime) -> bool {
     let delta = now.signed_duration_since(target).num_seconds();
     (0..=crate::storage::NOTIFICATION_WINDOW_SECONDS).contains(&delta)

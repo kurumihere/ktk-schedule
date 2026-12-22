@@ -1,3 +1,5 @@
+//! Telegram update dispatch, access checks and user-facing error handling.
+
 use crate::{
     app::{App, CallbackOutcome, command, login_failure, login_required, parse_group_id},
     model::*,
@@ -23,6 +25,7 @@ fn button(text: impl Into<String>, data: impl Into<String>) -> Button {
     Button::callback(text, data)
 }
 
+/// Require a direct chat whose identifier matches the sender.
 fn private(message: &Message) -> bool {
     message.chat.is_private()
         && message
@@ -30,6 +33,7 @@ fn private(message: &Message) -> bool {
             .as_ref()
             .is_some_and(|u| u.id.0 as i64 == message.chat.id.0)
 }
+
 /// The bot owner, in a private chat: statistics and broadcasts never surface in groups.
 fn owner(app: &App, message: &Message) -> bool {
     app.config.owner_id > 0 && private(message) && message.chat.id.0 == app.config.owner_id
@@ -43,6 +47,7 @@ async fn account(app: &App, id: i64) -> Result<Option<Account>> {
     Ok(a)
 }
 
+/// Suppress follow-up replies after throttling or a permanent delivery failure.
 pub(crate) fn delivery_blocked(error: &anyhow::Error) -> bool {
     use teloxide::{ApiError, RequestError};
     matches!(
@@ -54,6 +59,7 @@ pub(crate) fn delivery_blocked(error: &anyhow::Error) -> bool {
     )
 }
 
+/// Bound handler execution and translate failures into at most one fallback reply.
 async fn run_handler(
     app: &App,
     id: i64,

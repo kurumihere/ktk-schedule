@@ -1,3 +1,5 @@
+//! Load weekly lessons and enrich visible entries with separately requested details.
+
 use super::*;
 
 #[derive(Clone, Copy, Hash, Eq, PartialEq)]
@@ -6,6 +8,7 @@ enum Extra {
     Webinar(i64),
 }
 
+/// One shared week with a record of successful detail requests and pending offline writes.
 #[derive(Default)]
 pub(crate) struct CachedWeek {
     pub days: Arc<Vec<ScheduleDay>>,
@@ -19,6 +22,7 @@ impl CachedWeek {
         id > 0 && subject.extended_data.has_homework && !self.fetched.contains(&Extra::Homework(id))
     }
 
+    /// Check whether a previous snapshot could supply an assignment still missing locally.
     pub fn needs_saved_homework(&self) -> bool {
         self.days
             .iter()
@@ -26,7 +30,7 @@ impl CachedWeek {
             .any(|s| self.missing_homework(s))
     }
 
-    // Keep saved assignments out of live and inline responses.
+    /// Preserve saved assignments only in the offline copy, keeping the current webinar link.
     pub fn offline_snapshot(&self, previous: Vec<ScheduleDay>) -> Arc<Vec<ScheduleDay>> {
         let mut days = self.days.clone();
         for (i, day) in self.days.iter().enumerate() {
@@ -49,6 +53,7 @@ impl CachedWeek {
         days
     }
 
+    /// Mark a non-empty response for persistence on the first render.
     pub fn new(days: Vec<ScheduleDay>) -> Self {
         Self {
             dirty: !days.is_empty(),
@@ -59,6 +64,7 @@ impl CachedWeek {
 }
 
 impl Workspace {
+    /// Select the personal endpoint for the authenticated role.
     pub(crate) fn personal_scope(&self) -> ScheduleScope {
         if self.teacher.is_empty() {
             ScheduleScope::Student
@@ -67,6 +73,7 @@ impl Workspace {
         }
     }
 
+    /// Fetch a week and request available details for all of its lessons.
     pub async fn schedule(&self, scope: ScheduleScope, week: Week) -> Result<Vec<ScheduleDay>> {
         let mut cached = CachedWeek::new(self.timetable(scope, week).await?);
         let start = week.start.to_string();
@@ -75,6 +82,7 @@ impl Workspace {
         Ok(Arc::unwrap_or_clone(cached.days))
     }
 
+    /// Fetch the base week and merge reference data without requesting lesson details.
     pub(crate) async fn timetable(
         &self,
         scope: ScheduleScope,
@@ -165,6 +173,7 @@ impl Workspace {
                 Err(error) => tracing::debug!(%error, "lesson details unavailable"),
             }
         }
+        // A successful empty result is final for this week. Failed requests can retry.
         week.fetched.extend(results.keys().copied());
         if results.is_empty() {
             return;
@@ -191,6 +200,7 @@ impl Workspace {
         }
     }
 
+    /// Select the personal or group operation and encode the journal ID as a number.
     async fn lesson_call(
         &self,
         student: ServerFn,
@@ -293,6 +303,7 @@ impl Workspace {
         }))
     }
 
+    /// Ignore unavailable or blank links without affecting the assignment text.
     async fn lesson_webinar(
         &self,
         journal: i64,
@@ -318,6 +329,7 @@ impl Workspace {
             }))
     }
 
+    /// Share the current reference data until a later week changes a lookup.
     pub async fn references(&self) -> Arc<ReferenceData> {
         self.digital_refs.read().await.clone()
     }
@@ -327,6 +339,7 @@ impl Workspace {
         self.absorb_references(refs).await;
     }
 
+    /// Preserve existing readers and avoid copying unchanged reference maps.
     async fn absorb_references(&self, refs: ReferenceData) {
         let mut current = self.digital_refs.write().await;
         if refs.is_empty() || current.contains(&refs) {
@@ -335,6 +348,7 @@ impl Workspace {
         Arc::make_mut(&mut current).merge(refs);
     }
 }
+
 /// Personal lesson responses may omit `status`.
 fn restricted(value: &Value) -> bool {
     value

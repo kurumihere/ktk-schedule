@@ -1,3 +1,5 @@
+//! Account coordination, schedule delivery and background work.
+
 use crate::{
     config::Config,
     credentials::Cipher,
@@ -26,6 +28,7 @@ use teloxide::{
 use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
+/// The rate-limited Telegram client shared by interactive and background requests.
 pub type Telegram = Throttle<Bot>;
 type ScheduleKey = (i64, u64, ScheduleScope, NaiveDate);
 
@@ -41,6 +44,7 @@ impl std::fmt::Display for LoginRequired {
 
 impl std::error::Error for LoginRequired {}
 
+/// Identify session expiry even when the original error has additional context.
 pub fn login_required(error: &anyhow::Error) -> bool {
     error.is::<LoginRequired>()
 }
@@ -56,8 +60,11 @@ fn unshare(error: Arc<anyhow::Error>) -> anyhow::Error {
     }
 }
 
+/// One authenticated site client and the state last written to SQLite.
+///
+/// The generation separates weeks fetched by different clients for the same user.
+/// Only the client that fetched a lesson knows its download routes.
 pub struct Session {
-    // Attachment routes only exist in the Workspace that fetched the week.
     generation: u64,
     pub client: Workspace,
     /// Last persisted cookie header.
@@ -77,11 +84,17 @@ impl Session {
             saved_refs: std::sync::Mutex::default(),
         }
     }
+
+    /// Borrow the current room and bell data without cloning the underlying maps.
     pub async fn references(&self) -> Arc<ReferenceData> {
         self.client.references().await
     }
 }
 
+/// Shared services and short-lived state for one running bot.
+///
+/// Handlers and background jobs use [Self::lock_user] to serialize account changes.
+/// Different users can load their schedules concurrently.
 pub struct App {
     pub config: Config,
     pub site: Site,
@@ -100,12 +113,14 @@ pub struct App {
     pub cancel: CancellationToken,
 }
 
+/// Accepted request times and the end of any temporary block for one rate limit.
 #[derive(Default)]
 struct RateWindow {
     times: VecDeque<Instant>,
     blocked: Option<Instant>,
 }
 
+/// A live week or an offline snapshot. Only live results have a download session.
 pub struct Loaded {
     pub days: Arc<Vec<ScheduleDay>>,
     pub session: Option<Arc<Session>>,
@@ -113,6 +128,7 @@ pub struct Loaded {
 }
 
 impl App {
+    /// Open storage and check the session key before accepting Telegram updates.
     pub async fn new(config: Config, bot: Telegram, bot_username: String) -> Result<Self> {
         let storage = Storage::open(&config.database_path, Cipher::new(&config.secret)?).await?;
         storage.check_secret().await?;
@@ -153,10 +169,12 @@ impl App {
         })
     }
 
+    /// Use the configured timezone for day boundaries and notification times.
     pub fn now(&self) -> DateTime<Tz> {
         Utc::now().with_timezone(&self.config.timezone)
     }
 
+    /// Hold exclusive access to one account until the returned guard is dropped.
     pub async fn lock_user(&self, id: i64) -> tokio::sync::OwnedMutexGuard<()> {
         let lock = {
             let mut locks = self
@@ -174,6 +192,9 @@ impl App {
         lock.lock_owned().await
     }
 
+    /// Record an accepted request or reject it while the relevant limit is active.
+    ///
+    /// Login attempts and ordinary interactions have separate windows.
     pub fn allow(&self, id: i64, login: bool) -> bool {
         let now = Instant::now();
         let (window, max, block) = if login { (60, 5, 300) } else { (10, 8, 20) };
@@ -197,6 +218,7 @@ impl App {
         true
     }
 
+    /// Combine persisted account counts with the current process uptime and session cache size.
     pub async fn stats(&self) -> Result<String> {
         let (users, notify, alerts) = self.storage.counts().await?;
         Ok(render::stats(
@@ -209,9 +231,14 @@ impl App {
         ))
     }
 }
+
 /// Keep the drain timeout below the systemd stop timeout.
 const DRAIN: Duration = Duration::from_secs(25);
 
+/// Start polling and background tasks, then drain in-flight work on shutdown.
+///
+/// The stop signal prevents new batches. Cancellation interrupts requests that
+/// outlive the dispatcher drain period.
 pub async fn run(config: Config) -> Result<()> {
     let http = teloxide::net::default_reqwest_settings()
         .connect_timeout(Duration::from_secs(5))
@@ -282,13 +309,19 @@ pub async fn run(config: Config) -> Result<()> {
     Ok(())
 }
 
+/// How the Telegram handler should proceed after applying a schedule action.
 pub enum CallbackOutcome {
+    /// Render the selected panel using the ordinary cache policy.
     Show,
+    /// Discard the selected in-memory week before rendering.
     Refresh,
+    /// Leave the current message unchanged.
     Done,
+    /// Let the Telegram handler process a message-specific action.
     Unhandled,
 }
 
+/// Map schedule failures to a safe reply without exposing a site response.
 pub fn failure(error: &anyhow::Error) -> &'static str {
     if login_required(error) {
         crate::messages::LOGIN_AGAIN
@@ -299,6 +332,7 @@ pub fn failure(error: &anyhow::Error) -> &'static str {
     }
 }
 
+/// Distinguish rejected credentials from a site outage.
 pub fn login_failure(error: &anyhow::Error) -> &'static str {
     if error.is::<workspace::CredentialsRejected>() {
         crate::messages::LOGIN_REJECTED
@@ -307,6 +341,7 @@ pub fn login_failure(error: &anyhow::Error) -> &'static str {
     }
 }
 
+/// Split the command from its arguments at the first whitespace character.
 pub fn command(text: &str) -> (&str, &str) {
     let text = text.trim();
     text.split_once(char::is_whitespace)
@@ -314,6 +349,7 @@ pub fn command(text: &str) -> (&str, &str) {
         .unwrap_or((text, ""))
 }
 
+/// Accept only group numbers in the range supported by inline queries.
 pub fn parse_group_id(text: &str) -> Option<i64> {
     text.trim()
         .parse::<i64>()

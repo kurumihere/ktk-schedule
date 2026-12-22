@@ -1,7 +1,12 @@
+//! Session replacement, restoration and revocation for a single Telegram account.
+
 use super::*;
 
 impl App {
-    /// Persist the site session without storing the password.
+    /// Replace the linked account and its session without retaining credentials.
+    ///
+    /// The caller holds the user lock. Save the replacement before revoking a
+    /// distinct old session so a failed login does not remove existing access.
     pub async fn sign_in(&self, id: i64, login: &str, password: &str) -> Result<Account> {
         let client = tokio::time::timeout(
             Duration::from_secs(45),
@@ -101,6 +106,7 @@ impl App {
         (detected, this_week)
     }
 
+    /// Discard pending prompts and cached weeks tied to the previous account.
     async fn invalidate_user_caches(&self, id: i64) -> Result<()> {
         self.pending_logout.invalidate(&id).await;
         self.pending_groups.invalidate(&id).await;
@@ -110,6 +116,7 @@ impl App {
         Ok(())
     }
 
+    /// Prefer the live cookie jar, which can be newer than its persisted copy.
     async fn current_session_record(&self, id: i64) -> Result<Option<SessionRecord>> {
         match self.sessions.get(&id).await {
             Some(session) => Ok(Some(session.client.session_record().await)),
@@ -119,6 +126,7 @@ impl App {
         }
     }
 
+    /// Attempt to close the old site session without blocking local logout indefinitely.
     async fn revoke(&self, id: i64, record: &SessionRecord) {
         if record.session_id.is_empty() {
             return;
@@ -164,6 +172,7 @@ impl App {
             .map_err(unshare)
     }
 
+    /// Remove a rejected session while preserving the account's preferences.
     pub(super) async fn forget_session(&self, id: i64) {
         tracing::info!(
             user_id = id,
@@ -186,6 +195,7 @@ impl App {
         )
     }
 
+    /// Write rotated cookies once. A failed write leaves the previous marker available for retry.
     pub(super) async fn persist_cookies(&self, id: i64, session: &Session) {
         let current = session.client.cookie_header();
         if *session
@@ -210,7 +220,9 @@ impl App {
         }
     }
 
-    // The caller holds the user lock.
+    /// Delete local account data before attempting remote revocation.
+    ///
+    /// The caller must hold the user lock. A site outage cannot undo local deletion.
     pub async fn sign_out(&self, id: i64) -> Result<()> {
         let previous = self.current_session_record(id).await;
         self.storage.delete_account(id).await?;

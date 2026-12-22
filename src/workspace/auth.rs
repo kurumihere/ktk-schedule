@@ -1,3 +1,5 @@
+//! Create and restore authenticated clients without retaining login passwords.
+
 use super::*;
 
 /// Keep the device identifier stable across logins.
@@ -11,6 +13,7 @@ fn device_fingerprint(login: &str, device: &str) -> String {
 }
 
 impl Workspace {
+    /// Authenticate a new cookie jar and populate the role returned by the site.
     pub async fn login(site: &Site, login: &str, password: &str) -> Result<Self> {
         let mut this = Self::new(site, Arc::new(Jar::default()))?;
         this.digital_login(&site.device, login, password).await?;
@@ -83,6 +86,7 @@ impl Workspace {
         Ok(this)
     }
 
+    /// Capture the current cookies and endpoint choices for encrypted storage.
     pub async fn session_record(&self) -> SessionRecord {
         let ep = self.endpoints.read().await;
         SessionRecord {
@@ -96,6 +100,7 @@ impl Workspace {
         }
     }
 
+    /// Return only cookies applicable to the configured site origin.
     pub fn cookie_header(&self) -> String {
         self.jar
             .cookies(&self.base)
@@ -103,6 +108,7 @@ impl Workspace {
             .unwrap_or_default()
     }
 
+    /// Request logout when the site supplied a session identifier.
     pub async fn revoke_session(&self) -> Result<()> {
         if self.session_id.is_empty() {
             return Ok(());
@@ -113,6 +119,8 @@ impl Workspace {
         server_error(&result).map_or(Ok(()), Err)
     }
 }
+
+/// Search nested profile fields for a recognized subgroup label.
 fn find_subgroup(value: &Value) -> Option<&'static str> {
     match value {
         Value::Object(map) => map

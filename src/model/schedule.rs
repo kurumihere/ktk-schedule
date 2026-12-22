@@ -1,3 +1,5 @@
+//! Normalize personal pages and group lesson lists into the same daily records.
+
 use super::*;
 
 /// Parse a digital week from the raw server response (seroval) or already decoded JSON.
@@ -46,7 +48,7 @@ fn type_id<'de, D: Deserializer<'de>>(data: D) -> Result<i64, D::Error> {
         .ok_or_else(|| serde::de::Error::custom("invalid pair type id"))
 }
 
-// One malformed reference must not hide the rest of the timetable.
+/// Decode reference entries independently so one malformed record cannot discard the catalog.
 fn records<'a, T: Deserialize<'a>>(value: &'a Value) -> impl Iterator<Item = T> {
     value
         .as_array()
@@ -123,7 +125,9 @@ fn optional_type_id<'de, D: Deserializer<'de>>(data: D) -> Result<i64, D::Error>
 }
 
 impl Day<'_> {
-    // Personal weeks use pages. Group weeks split pairs by subgroup and direction.
+    /// Visit each teaching slot with the subgroup implied by its container.
+    ///
+    /// Personal weeks use pages. Group weeks split pairs by subgroup and direction.
     fn visit_lessons(self, mut add: impl FnMut(i64, Lesson, &str)) {
         for page in self.pages.unwrap_or_default() {
             for pair in page.pairs.unwrap_or_default() {
@@ -201,6 +205,7 @@ struct BellAssignment<'a> {
     preset_id: Option<i64>,
 }
 
+/// Associate each date with its assigned bell preset.
 fn bell_assignments(root: &Value) -> HashMap<&str, i64> {
     let group = root["scope"]["groupId"].as_str();
     let mut by_date = HashMap::new();

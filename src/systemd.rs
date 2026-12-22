@@ -2,6 +2,7 @@
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
+/// Send a best-effort service status update to the configured notification socket.
 pub fn notify(state: &str) {
     let Some(socket) = std::env::var_os("NOTIFY_SOCKET") else {
         return;

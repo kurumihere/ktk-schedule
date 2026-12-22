@@ -1,3 +1,5 @@
+//! Command-line entry point for running the bot and checking deployments.
+
 use anyhow::Result;
 use std::io::IsTerminal;
 
@@ -20,6 +22,10 @@ Configuration:
   Environment variables override .env. Systemd credentials take precedence
   for both secrets.";
 
+/// Handle informational flags before reading secrets or opening SQLite.
+///
+/// The deployment check runs migrations and verifies the local database without
+/// starting the Telegram dispatcher or contacting KTK.
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();

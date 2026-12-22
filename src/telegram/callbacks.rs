@@ -1,5 +1,8 @@
+//! Validate button ownership before reading or mutating saved message state.
+
 use super::*;
 
+/// Acknowledge a private button press before starting work that may contact KTK.
 pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> {
     let Some(message) = query.message.as_ref() else {
         let _ = app
@@ -36,6 +39,7 @@ pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> 
     .await
 }
 
+/// Restore the originating panel and route its action under the user lock.
 async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> Result<()> {
     let _guard = app.lock_user(id).await;
     if data == "stats:refresh" {
@@ -111,6 +115,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
     }
 }
 
+/// Resolve visible files through the live session and deliver each one independently.
 async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
     let loaded = app.load(a, view, false).await?;
     let Some(session) = &loaded.session else {

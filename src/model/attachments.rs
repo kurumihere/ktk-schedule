@@ -1,8 +1,11 @@
+//! Bound attachment identifiers before retaining them or scheduling downloads.
+
 use super::*;
 
 // Bound both persisted attachment lists and the work done by a single command.
 pub const MAX_ATTACHMENTS: usize = 64;
 
+/// Assignment details and file identifiers associated with one journal entry.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct Homework {
@@ -46,6 +49,7 @@ fn file_ids<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<i64>, D:
     d.deserialize_seq(FileIds)
 }
 
+/// Collect files from the lessons visible in a single view.
 pub fn lesson_file_ids(subjects: &[&Subject]) -> Result<Vec<i64>> {
     limited_file_ids(
         subjects
@@ -54,6 +58,7 @@ pub fn lesson_file_ids(subjects: &[&Subject]) -> Result<Vec<i64>> {
     )
 }
 
+/// Sort distinct positive identifiers and reject an oversized batch.
 pub fn limited_file_ids(ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> {
     let mut seen = HashSet::new();
     for id in ids.into_iter().filter(|id| *id > 0) {
@@ -69,6 +74,7 @@ pub fn limited_file_ids(ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> 
 }
 
 nullable_record! {
+    /// The identifier and display name of a file known to a live session.
     pub struct Document {
         #[serde(rename = "ID")]
         pub id: i64,

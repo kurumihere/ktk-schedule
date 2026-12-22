@@ -1,3 +1,5 @@
+//! Runtime settings from systemd credentials, environment variables and the local environment file.
+
 use anyhow::{Context, Result, ensure};
 use chrono::NaiveTime;
 use chrono_tz::Tz;
@@ -7,6 +9,7 @@ use std::path::PathBuf;
 /// Systemd credential files take precedence over environment variables.
 const SECRETS: [&str; 2] = ["BOT_TOKEN", "CREDENTIALS_SECRET"];
 
+/// Validated settings shared by the dispatcher and background workers.
 pub struct Config {
     pub token: String,
     pub secret: String,
@@ -19,6 +22,7 @@ pub struct Config {
 }
 
 impl Config {
+    /// Prefer systemd credentials. Only a missing file permits an environment fallback.
     pub fn load() -> Result<Self> {
         let mut credentials = std::collections::HashMap::new();
         if let Some(dir) = std::env::var_os("CREDENTIALS_DIRECTORY") {
@@ -44,6 +48,7 @@ impl Config {
         })
     }
 
+    /// Validate all settings before creating the database or starting network clients.
     pub fn from_values(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
         let value = |key: &str, fallback: &str| {
             get(key)
@@ -90,6 +95,7 @@ impl Config {
     }
 }
 
+/// Reject non-HTTPS origins and credentials embedded in the site URL.
 fn https_url(key: &str, raw: &str) -> Result<Url> {
     let url = Url::parse(raw.trim()).with_context(|| format!("invalid {key}"))?;
     ensure!(

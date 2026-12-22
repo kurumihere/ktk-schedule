@@ -1,3 +1,5 @@
+//! KTK site sessions, timetable requests and session-bound downloads.
+
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use futures::{StreamExt, stream};
@@ -19,6 +21,7 @@ use tokio::{
 
 pub const FILE_LIMIT: usize = 50 * 1024 * 1024;
 
+/// A site status code, or no code when the response could not be decoded.
 #[derive(Debug)]
 pub struct ApiError(pub Option<StatusCode>);
 impl std::fmt::Display for ApiError {
@@ -30,6 +33,7 @@ impl std::fmt::Display for ApiError {
     }
 }
 impl std::error::Error for ApiError {}
+/// Recognize both rejected sessions and denied access to a group.
 pub fn unauthorized(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<ApiError>()
@@ -80,6 +84,7 @@ pub struct Site {
 }
 
 impl Site {
+    /// Share the request budget and discovery cache across clients for this origin.
     pub fn new(base: Url, device: impl Into<String>, permits: Arc<Semaphore>) -> Self {
         Self {
             base,
@@ -110,6 +115,9 @@ struct DigitalFile {
 
 const MAX_DIGITAL_FILES: usize = 4096;
 
+/// The cookie jar, role, file routes and reference data of one site session.
+///
+/// Only request limits and endpoint discovery are shared across users via [Site].
 pub struct Workspace {
     http: HttpClient,
     jar: Arc<Jar>,

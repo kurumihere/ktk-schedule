@@ -1,5 +1,8 @@
+//! Share group timetables without exposing the sender's private schedule.
+
 use super::*;
 
+/// How an inline query selects lessons within a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InlineSubgroup {
     /// Use the account preference when the group is omitted.
@@ -16,6 +19,7 @@ pub struct InlineRequest {
     pub date: Option<NaiveDate>,
 }
 
+/// Resolve an optional group number, subgroup and day relative to today.
 pub fn inline_request(query: &str, today: NaiveDate) -> Option<InlineRequest> {
     let mut words = query.split_whitespace().peekable();
     let group = match words.peek().map(|word| word.parse::<i64>()) {
@@ -100,6 +104,7 @@ pub async fn handle_inline(app: Arc<App>, query: InlineQuery) -> Result<()> {
     Ok(())
 }
 
+/// Require a linked account and an explicit or saved group before loading shared results.
 async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     let today = app.now().date_naive();
     let Some(request) = inline_request(query, today) else {

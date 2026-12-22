@@ -1,5 +1,8 @@
+//! Bell times, gaps and progress through the current teaching day.
+
 use super::*;
 
+/// Round elapsed seconds to the nearest minute and omit zero hours.
 pub fn duration(seconds: i64) -> String {
     let minutes = ((seconds + 30) / 60).max(0);
     let (hour, minute) = (crate::messages::HOUR, crate::messages::MINUTE);
@@ -10,6 +13,7 @@ pub fn duration(seconds: i64) -> String {
     }
 }
 
+/// Display complete days, hours and minutes since the bot started.
 pub fn uptime(seconds: u64) -> String {
     let mins = seconds / 60;
     let mut parts = Vec::new();
@@ -23,6 +27,9 @@ pub fn uptime(seconds: u64) -> String {
     parts.join(" ")
 }
 
+/// Map one-based slot numbers to start and end minutes after midnight.
+///
+/// An invalid duration or break makes subsequent times unreliable.
 pub fn timings(preset: &Preset) -> HashMap<i64, (i64, i64)> {
     let time = preset
         .begin
@@ -63,6 +70,7 @@ fn write_interval(out: &mut String, start: i64, end: i64) {
     .unwrap();
 }
 
+/// Describe consecutive empty slots between lessons with known slot numbers.
 pub(super) fn write_gap(
     out: &mut String,
     previous: i64,
@@ -93,6 +101,7 @@ pub(super) fn write_time(out: &mut String, time: Option<&(i64, i64)>) {
     }
 }
 
+/// Count parallel lessons once per slot and show progress when the day is current.
 pub(super) fn write_day_summary(
     out: &mut String,
     subjects: &[&Subject],

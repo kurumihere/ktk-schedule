@@ -1,3 +1,5 @@
+//! Bound retries across users when the timetable service is unavailable.
+
 use std::{
     sync::{Mutex, PoisonError},
     time::{Duration, Instant},
@@ -15,6 +17,8 @@ struct State {
     probing: bool,
     generation: u64,
 }
+
+/// One admitted request. Dropping a cancelled recovery probe starts another cooldown.
 pub struct Permit<'a> {
     circuit: &'a Circuit,
     generation: u64,
@@ -23,6 +27,7 @@ pub struct Permit<'a> {
 }
 
 impl Circuit {
+    /// Configure the consecutive failure threshold and the delay before probing again.
     pub fn new(threshold: usize, cooldown: Duration) -> Self {
         Self {
             state: Mutex::new(State {
@@ -35,6 +40,8 @@ impl Circuit {
             cooldown,
         }
     }
+
+    /// Admit normal traffic or a single recovery request after the cooldown.
     pub fn acquire(&self) -> Option<Permit<'_>> {
         self.acquire_at(Instant::now())
     }
@@ -55,11 +62,13 @@ impl Circuit {
 }
 
 impl Permit<'_> {
+    /// Record service health. Authentication errors still indicate a responsive site.
     pub fn finish(mut self, healthy: bool) {
         self.outcome = Some(healthy);
     }
 }
 impl Drop for Permit<'_> {
+    /// Apply the result only if this request belongs to the current circuit generation.
     fn drop(&mut self) {
         let mut state = self
             .circuit

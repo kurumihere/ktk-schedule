@@ -1,3 +1,5 @@
+//! Resolve account preferences and per-message overrides into a timetable scope.
+
 use super::*;
 
 /// Subgroup inference requires exactly one distinct subgroup.
@@ -13,6 +15,10 @@ pub fn infer_subgroup(days: &[ScheduleDay]) -> Option<&'static str> {
     found
 }
 
+/// Navigation and subgroup state for one Telegram message.
+///
+/// An explicit group selects a group schedule even when its number matches
+/// the account's own group. This keeps inline results separate from private data.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct View {
     pub date: NaiveDate,
@@ -23,6 +29,7 @@ pub struct View {
     pub screen: Screen,
 }
 
+/// The panel currently associated with a saved message.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub enum Screen {
     #[default]
@@ -31,6 +38,7 @@ pub enum Screen {
     GroupInput,
 }
 
+/// The KTK endpoint and cache partition used to fetch a week.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ScheduleScope {
     Student,
@@ -39,6 +47,7 @@ pub enum ScheduleScope {
 }
 
 impl View {
+    /// Start a private view using the saved subgroup filter and the requested date.
     pub fn own(a: &crate::storage::Account, date: NaiveDate) -> Self {
         Self {
             date,
@@ -49,9 +58,15 @@ impl View {
             screen: Screen::Schedule,
         }
     }
+
+    /// Return the Monday used as this view's cache key.
     pub fn week(&self) -> NaiveDate {
         week_start(self.date)
     }
+
+    /// Use a group timetable for explicit groups and alternate subgroup filters.
+    ///
+    /// An account without a group can still load its personal timetable.
     pub fn scope(&self, a: &crate::storage::Account) -> ScheduleScope {
         if let Some(group) = self.group {
             ScheduleScope::Group(group)
@@ -67,6 +82,7 @@ impl View {
     }
 }
 
+/// Normalize the site's numeric and textual subgroup labels.
 pub fn personal_subgroup(value: &str) -> Option<&'static str> {
     match value.to_lowercase().replace([' ', '_', '-'], "").as_str() {
         "1"
@@ -99,6 +115,7 @@ pub fn personal_subgroup(value: &str) -> Option<&'static str> {
     }
 }
 
+/// Resolve a button value and preserve the last single subgroup when showing both.
 pub(crate) fn subgroup_choice(
     choice: &str,
     current: &str,
@@ -112,6 +129,7 @@ pub(crate) fn subgroup_choice(
     }
 }
 
+/// Distinguish an unknown personal subgroup from a lesson shared by both groups.
 pub fn subgroup_label(value: &str) -> &'static str {
     match personal_subgroup(value) {
         Some("left") => crate::messages::SUB_ONE,

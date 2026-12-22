@@ -1,3 +1,5 @@
+//! Same-origin HTTP requests with shared concurrency and response size limits.
+
 use super::*;
 
 pub(super) const JSON_LIMIT: usize = 4 * 1024 * 1024;
@@ -59,6 +61,7 @@ impl Workspace {
         }
     }
 
+    /// Resolve a site function path and reject a change of origin.
     pub(super) fn endpoint_url(&self, path: &str) -> Result<Url> {
         ensure!(!path.is_empty(), "workspace endpoint unavailable");
         let url = self.base.join(path)?;
@@ -91,6 +94,7 @@ impl Workspace {
     }
 }
 
+/// Accept only complete HTTP 200 responses.
 pub(super) fn ensure_status(response: &Response) -> Result<()> {
     if response.status() != StatusCode::OK {
         return Err(ApiError(Some(response.status())).into());
@@ -98,6 +102,7 @@ pub(super) fn ensure_status(response: &Response) -> Result<()> {
     Ok(())
 }
 
+/// Enforce the size limit while streaming, including when the server omits the length.
 pub(super) async fn read_body(response: Response, limit: usize) -> Result<Vec<u8>> {
     ensure!(
         response

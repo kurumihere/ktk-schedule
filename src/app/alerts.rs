@@ -1,8 +1,11 @@
+//! Compare published lessons for today and tomorrow independently of morning delivery.
+
 use super::*;
 use crate::storage::Snapshot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
+/// Build a stable list per teaching slot. Sorting hides changes in site response order.
 fn lessons(
     day: &ScheduleDay,
     account: &Account,
@@ -67,6 +70,7 @@ fn lessons(
     result
 }
 
+/// Compare dates observed in both snapshots, including removed and added slots.
 fn changes(old: &Snapshot, new: &Snapshot) -> Option<String> {
     let mut text = String::new();
     for (date, current) in new {
@@ -96,6 +100,11 @@ fn changes(old: &Snapshot, new: &Snapshot) -> Option<String> {
 }
 
 impl App {
+    /// Refresh the subscription baseline and deliver any differences.
+    ///
+    /// Sunday can require two weekly requests. Missing dates retain their previous
+    /// lessons, while an explicitly empty date can remove the last lesson.
+    /// If delivery fails, the previous snapshot remains available for retry.
     pub async fn check_changes(&self, id: i64, today: NaiveDate) -> Result<()> {
         let _guard = self.lock_user(id).await;
         let Some(old) = self.storage.alert_snapshot(id).await? else {
@@ -180,6 +189,7 @@ impl App {
         self.storage.save_alert_snapshot(id, &new).await
     }
 
+    /// Poll due subscriptions with at most two concurrent account checks.
     pub(super) async fn watch_changes(self: Arc<Self>, stop: CancellationToken) {
         let mut ticker = tokio::time::interval(Duration::from_secs(30));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

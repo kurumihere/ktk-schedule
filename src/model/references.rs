@@ -1,6 +1,9 @@
+//! Room names, lesson types and bell presets accumulated across weeks.
+
 use super::*;
 
 nullable_record! {
+    /// A classroom number with an optional building code.
     #[derive(PartialEq)]
     pub struct Hall {
         #[serde(rename = "ID")]
@@ -11,6 +14,7 @@ nullable_record! {
 }
 
 impl Hall {
+    /// Split a legacy combined label when a separate building code is absent.
     pub fn parts(&self) -> (&str, &str) {
         if !self.building.is_empty() {
             (self.number.as_str(), self.building.as_str())
@@ -24,6 +28,7 @@ impl Hall {
         }
     }
 
+    /// Include the building only when it helps distinguish rooms.
     pub fn display(&self, show_building: bool) -> String {
         let (num, b) = self.parts();
         if show_building && !b.is_empty() {
@@ -35,6 +40,7 @@ impl Hall {
 }
 
 nullable_record! {
+    /// Duration and following break for a single teaching slot.
     #[derive(PartialEq)]
     pub struct Call {
         pub r#break: i64,
@@ -44,6 +50,7 @@ nullable_record! {
 }
 
 nullable_record! {
+    /// A starting time and ordered sequence of teaching slots.
     #[derive(PartialEq)]
     pub struct Preset {
         #[serde(rename = "ID")]
@@ -54,6 +61,7 @@ nullable_record! {
 }
 
 nullable_record! {
+    /// The site label associated with a lesson type identifier.
     #[derive(PartialEq)]
     pub struct PairType {
         #[serde(rename = "ID")]
@@ -62,6 +70,7 @@ nullable_record! {
     }
 }
 
+/// Lookup tables required to render a saved week without contacting KTK.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct ReferenceData {
     pub halls: HashMap<i64, Hall>,
@@ -70,10 +79,12 @@ pub struct ReferenceData {
 }
 
 impl ReferenceData {
+    /// Return whether all three lookup tables are empty.
     pub fn is_empty(&self) -> bool {
         self.halls.is_empty() && self.presets.is_empty() && self.types.is_empty()
     }
 
+    /// Check whether every incoming entry already has the same value.
     pub(crate) fn contains(&self, other: &Self) -> bool {
         fn includes<V: PartialEq>(current: &HashMap<i64, V>, incoming: &HashMap<i64, V>) -> bool {
             incoming
@@ -85,6 +96,7 @@ impl ReferenceData {
             && includes(&self.types, &other.types)
     }
 
+    /// Replace changed entries while retaining data used by other weeks. Return whether anything changed.
     pub fn merge(&mut self, other: ReferenceData) -> bool {
         fn absorb<V: PartialEq>(into: &mut HashMap<i64, V>, from: HashMap<i64, V>) -> bool {
             let mut changed = false;

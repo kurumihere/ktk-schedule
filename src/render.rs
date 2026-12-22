@@ -1,3 +1,5 @@
+//! Russian message text shared by private chats and inline results.
+
 use crate::model::*;
 use chrono::{DateTime, Datelike, Days, NaiveDate, Timelike};
 use chrono_tz::Tz;
@@ -14,6 +16,7 @@ pub use stats::*;
 pub use time::*;
 pub use timetable::*;
 
+/// Include administrative commands only in the owner's menu.
 pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
     let mut list = vec![
         ("start", "Главное меню"),
@@ -32,6 +35,7 @@ pub fn commands(owner: bool) -> Vec<(&'static str, &'static str)> {
     list
 }
 
+/// Identify the group and subgroup shown in an inline result.
 pub fn inline_title(group: i64, view: &View) -> String {
     let subgroup = if view.show_all {
         crate::messages::SUB_BOTH
@@ -41,6 +45,7 @@ pub fn inline_title(group: i64, view: &View) -> String {
     format!("Группа {group} | {subgroup}")
 }
 
+/// Label an inline date relative to the user's local day.
 pub fn inline_day(date: NaiveDate, today: bool) -> String {
     format!(
         "{}{} {}",
@@ -54,10 +59,12 @@ pub fn inline_day(date: NaiveDate, today: bool) -> String {
     )
 }
 
+/// Separate the shared group label from the timetable body.
 pub fn shared_header(group: i64, view: &View) -> String {
     format!("{}\n\n", inline_title(group, view))
 }
 
+/// Describe the linked group or role without exposing the login.
 pub fn signed_in(account: &crate::storage::Account) -> String {
     if let Some(group) = account.group_id {
         format!(
@@ -71,6 +78,7 @@ pub fn signed_in(account: &crate::storage::Account) -> String {
     }
 }
 
+/// Identify the failed attachment without including transport errors.
 pub fn file_failed(name: &str) -> String {
     format!("Не удалось получить файл \"{name}\".")
 }
@@ -83,6 +91,7 @@ fn no_pairs_note(date: Option<NaiveDate>, today: bool) -> &'static str {
     }
 }
 
+/// Report the selected date and distinguish Sundays from other empty days.
 pub fn no_pairs(date: NaiveDate, today: bool) -> String {
     format!(
         "{}\n\n{}",
@@ -91,6 +100,7 @@ pub fn no_pairs(date: NaiveDate, today: bool) -> String {
     )
 }
 
+/// Identify an explicitly selected group above a private timetable.
 pub fn group_header(group: i64) -> String {
     format!("Группа {group}\n\n")
 }
@@ -102,6 +112,7 @@ fn academic_week(date: NaiveDate) -> (i64, NaiveDate, NaiveDate) {
     (number, start, end)
 }
 
+/// Show the academic week number and its Monday to Saturday date range.
 pub fn week_label(date: NaiveDate) -> String {
     let (number, start, end) = academic_week(date);
     let label = |d: NaiveDate| {
@@ -118,6 +129,7 @@ pub fn week_label(date: NaiveDate) -> String {
     )
 }
 
+/// Format a compact weekday and date for the timetable keyboard.
 pub fn short_day(date: NaiveDate) -> String {
     format!(
         "{} {}",

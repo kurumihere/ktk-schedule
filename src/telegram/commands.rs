@@ -1,3 +1,5 @@
+//! Route bot commands and group-number replies under the chat lock.
+
 use super::*;
 
 fn menu(owner: bool) -> Vec<BotCommand> {
@@ -29,6 +31,7 @@ async fn set_menu(app: &App, scope: BotCommandScope, owner: bool) -> Result<()> 
     Ok(())
 }
 
+/// Register the private command menu and the owner's additional commands.
 pub async fn set_commands(app: &App) -> Result<()> {
     set_menu(app, BotCommandScope::AllPrivateChats, false).await?;
     let id = app.config.owner_id;
@@ -38,6 +41,7 @@ pub async fn set_commands(app: &App) -> Result<()> {
     Ok(())
 }
 
+/// Process an incoming message with the shared timeout and error policy.
 pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
     let id = message.chat.id.0;
     // Broadcasts may exceed the normal request timeout.
@@ -49,6 +53,7 @@ pub async fn handle_message(app: Arc<App>, message: Message) -> Result<()> {
     run_handler(&app, id, deadline, work, crate::messages::REQUEST_FAILED).await
 }
 
+/// Ignore commands addressed to other bots and check the chat before acting on credentials.
 async fn message_inner(app: &App, message: &Message) -> Result<()> {
     let id = message.chat.id.0;
     let _guard = app.lock_user(id).await;
@@ -235,6 +240,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
     Ok(())
 }
 
+/// Copy a replied-to message or send plain text to each account with bounded concurrency.
 async fn announce(app: &App, message: &Message, text: &str) -> Result<()> {
     let id = message.chat.id.0;
     if app.config.owner_id == 0 {

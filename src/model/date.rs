@@ -1,11 +1,15 @@
+//! Local calendar arithmetic for commands, academic weeks and navigation buttons.
+
 use super::*;
 
+/// A timetable week identified by its Monday.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Week {
     pub start: NaiveDate,
 }
 
 impl Week {
+    /// Normalize any date to the beginning of its week.
     pub fn new(date: NaiveDate) -> Self {
         Self {
             start: week_start(date),
@@ -26,15 +30,18 @@ pub fn academic_year_start(date: NaiveDate) -> NaiveDate {
 /// Maximum distance from today for commands and navigation.
 pub const MAX_DAYS_FROM_TODAY: i64 = 3650;
 
+/// Apply the same navigation horizon to typed dates and button callbacks.
 pub fn within_reach(date: NaiveDate, today: NaiveDate) -> bool {
     (date - today).num_days().abs() <= MAX_DAYS_FROM_TODAY
 }
 
+/// Subtract the weekday offset, retaining the original date at the calendar boundary.
 pub fn week_start(date: NaiveDate) -> NaiveDate {
     date.checked_sub_days(Days::new(date.weekday().num_days_from_monday().into()))
         .unwrap_or(date)
 }
 
+/// Move by a signed number of calendar days, returning an error on overflow.
 pub fn shift(date: NaiveDate, delta: i64) -> Result<NaiveDate> {
     let days = Days::new(delta.unsigned_abs());
     if delta >= 0 {
@@ -45,6 +52,7 @@ pub fn shift(date: NaiveDate, delta: i64) -> Result<NaiveDate> {
     .ok_or_else(|| anyhow::anyhow!("date out of range"))
 }
 
+/// Encode the week's Monday at 06:00 local time for the week picker.
 pub fn week_millis(date: NaiveDate, tz: Tz) -> Result<i64> {
     Ok(tz
         .from_local_datetime(&week_start(date).and_hms_opt(6, 0, 0).unwrap())
@@ -53,6 +61,7 @@ pub fn week_millis(date: NaiveDate, tz: Tz) -> Result<i64> {
         .timestamp_millis())
 }
 
+/// Convert a timestamp to local time or read the date prefix of an unzoned value.
 pub fn day_date(raw: &str, tz: Tz) -> Option<NaiveDate> {
     DateTime::parse_from_rfc3339(raw)
         .map(|d| d.with_timezone(&tz).date_naive())
@@ -63,6 +72,7 @@ pub fn day_date(raw: &str, tz: Tz) -> Option<NaiveDate> {
         })
 }
 
+/// Parse an ISO or dotted date. An empty argument means today and a missing year defaults to this year.
 pub fn parse_date(raw: &str, today: NaiveDate) -> Result<NaiveDate> {
     let raw = raw.trim();
     if raw.is_empty() {

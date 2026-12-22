@@ -1,11 +1,15 @@
+//! Render private or shareable lessons from the same timetable and reference data.
+
 use super::time::{write_day_summary, write_gap, write_time};
 use super::*;
 
+/// File captions available from the active session.
 #[derive(Default)]
 pub struct Assets {
     pub documents: HashMap<i64, Document>,
 }
 
+/// Strip a curriculum code only when a readable subject name remains.
 fn discipline_name(name: &str) -> &str {
     static PREFIX: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
@@ -54,6 +58,7 @@ fn lesson_label(name: &str) -> &str {
     }
 }
 
+/// Interpret plus and minus marks separately from attendance codes.
 fn write_assessment(out: &mut String, grade: i64, mark: i64) {
     let suffix = match mark {
         128 => "+",
@@ -85,6 +90,7 @@ fn format_deadline(value: &str, tz: Tz) -> String {
     }
 }
 
+/// Render a private day with the details available to the signed-in user.
 pub fn schedule(
     day: &ScheduleDay,
     view: &View,
@@ -119,6 +125,9 @@ enum Audience<'a> {
     Shared,
 }
 
+/// Group visible lessons by slot and insert gaps between occupied slots.
+///
+/// The audience controls which private details can reach the output.
 fn render_day(
     day: &ScheduleDay,
     view: &View,
@@ -267,6 +276,7 @@ fn write_detail(out: &mut String, label: &str, value: Option<&str>) {
     }
 }
 
+/// Keep each filename on one line even if its caption contains control characters.
 pub(crate) fn write_filename(out: &mut String, name: &str) {
     out.push_str("- ");
     out.extend(

@@ -1,3 +1,5 @@
+//! SQLite account settings, encrypted sessions and offline timetable data.
+
 mod alerts;
 pub(crate) use alerts::Snapshot;
 
@@ -29,6 +31,7 @@ pub struct Account {
     pub notify_minute: Option<i64>,
 }
 
+/// Settings and subscription state read together for the home panel.
 #[derive(sqlx::FromRow)]
 pub(crate) struct MenuAccount {
     #[sqlx(flatten)]
@@ -47,6 +50,7 @@ impl Account {
         }
     }
 
+    /// Resolve the stored minute of the day, falling back to the configured default.
     pub fn notification_time(&self, default: NaiveTime) -> NaiveTime {
         self.notify_minute
             .and_then(|m| NaiveTime::from_num_seconds_from_midnight_opt((m * 60) as u32, 0))
@@ -57,12 +61,16 @@ impl Account {
 pub(crate) const NOTIFICATION_WINDOW_SECONDS: i64 = 30 * 60;
 const MAX_TELEGRAM_ID: i64 = (1 << 52) - 1;
 
+/// A single SQLite connection and the cipher used for account-bound payloads.
 pub struct Storage {
     pool: SqlitePool,
     cipher: Cipher,
 }
 
 impl Storage {
+    /// Create the database if needed and migrate its schema in a transaction.
+    ///
+    /// Older schemas that stored credentials also require a vacuum after commit.
     pub async fn open(path: &str, cipher: Cipher) -> Result<Self> {
         if path != ":memory:"
             && let Some(parent) = Path::new(path)
@@ -157,6 +165,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Wait for outstanding database users before closing the pool.
     pub async fn close(&self) {
         self.pool.close().await;
     }
@@ -206,6 +215,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Serialize the row identity separately so moving ciphertext to another row fails authentication.
     fn seal(&self, context: impl Serialize, value: &impl Serialize) -> Result<String> {
         self.cipher.encrypt_cache(
             &serde_json::to_string(&context)?,
@@ -213,6 +223,7 @@ impl Storage {
         )
     }
 
+    /// Authenticate the row identity before deserializing its payload.
     fn unseal<T: DeserializeOwned>(&self, context: impl Serialize, data: &str) -> Result<T> {
         let plain = self
             .cipher
@@ -220,6 +231,7 @@ impl Storage {
         Ok(serde_json::from_str(&plain)?)
     }
 
+    /// Read the home panel without decrypting the session or alert snapshot.
     pub(crate) async fn menu_account(&self, id: i64) -> Result<Option<MenuAccount>> {
         Ok(sqlx::query_as(
             "SELECT a.*, s.user_id IS NOT NULL AS signed_in, c.user_id IS NOT NULL AS alerts
@@ -231,6 +243,7 @@ impl Storage {
         .await?)
     }
 
+    /// Load preferences even if the corresponding site session has expired.
     pub async fn account(&self, id: i64) -> Result<Option<Account>> {
         Ok(sqlx::query_as("SELECT * FROM accounts WHERE user_id = ?")
             .bind(id)
@@ -238,6 +251,7 @@ impl Storage {
             .await?)
     }
 
+    /// Recheck session, subscription and delivery date after acquiring the user lock.
     pub(crate) async fn pending_notification(
         &self,
         id: i64,
@@ -293,6 +307,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Persist the selected filter. The database trigger resets alerts if the filter changes.
     pub async fn set_subgroup(&self, id: i64, subgroup: &str, all: bool) -> Result<()> {
         sqlx::query("UPDATE accounts SET subgroup = ?, show_all = ? WHERE user_id = ?")
             .bind(subgroup)
@@ -303,6 +318,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Delete preferences and cascade to every session, cache, view and subscription for this user.
     pub async fn delete_account(&self, id: i64) -> Result<()> {
         sqlx::query("DELETE FROM accounts WHERE user_id = ?")
             .bind(id)
@@ -311,6 +327,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Store local minutes since midnight. Passing `None` restores the bot default.
     pub async fn set_notification_time(&self, id: i64, time: Option<NaiveTime>) -> Result<()> {
         sqlx::query("UPDATE accounts SET notify_minute = ? WHERE user_id = ?")
             .bind(time.map(|t| i64::from(t.num_seconds_from_midnight() / 60)))
@@ -320,10 +337,12 @@ impl Storage {
         Ok(())
     }
 
+    /// Toggle morning delivery without resetting a previously selected time.
     pub async fn set_notify(&self, id: i64, enabled: bool) -> Result<()> {
         self.set_notify_at(id, enabled, None).await
     }
 
+    /// Apply an optional time change and the subscription flag in a single statement.
     pub(crate) async fn set_notify_at(
         &self,
         id: i64,
@@ -342,6 +361,7 @@ impl Storage {
         Ok(())
     }
 
+    /// List Telegram recipients in stable order, excluding legacy identifiers.
     pub async fn ids(&self) -> Result<Vec<i64>> {
         Ok(
             sqlx::query_scalar("SELECT user_id FROM accounts WHERE user_id <= ? ORDER BY user_id")
@@ -351,10 +371,14 @@ impl Storage {
         )
     }
 
+    /// List all accounts still eligible for morning delivery on the given date.
     pub async fn notification_ids(&self, date: &str) -> Result<Vec<i64>> {
         self.notification_window(date, 0, 1439, 0).await
     }
 
+    /// Select eligible local minutes in the catch-up window.
+    ///
+    /// Round the lower bound up so a partially elapsed minute cannot widen the window.
     pub async fn due_notification_ids(
         &self,
         date: &str,
@@ -372,6 +396,7 @@ impl Storage {
         .await
     }
 
+    /// Exclude expired sessions and deliveries already recorded for this local date.
     async fn notification_window(
         &self,
         date: &str,
@@ -393,6 +418,7 @@ impl Storage {
         .await?)
     }
 
+    /// Record a completed morning delivery independently of change alerts.
     pub async fn mark_notified(&self, id: i64, date: &str) -> Result<()> {
         sqlx::query("UPDATE accounts SET notified_date = ? WHERE user_id = ?")
             .bind(date)
@@ -402,6 +428,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Return Telegram account, morning subscription and change subscription counts.
     pub async fn counts(&self) -> Result<(i64, i64, i64)> {
         Ok(sqlx::query_as(
             "SELECT COUNT(*), COALESCE(SUM(a.notify), 0), COUNT(c.user_id)
@@ -412,6 +439,7 @@ impl Storage {
         .await?)
     }
 
+    /// Replace one encrypted week without affecting other scopes or dates.
     pub async fn save_schedule(
         &self,
         id: i64,
@@ -433,6 +461,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Remove every cached week for a scope whose access was denied.
     pub(crate) async fn delete_schedules(&self, id: i64, scope: &str) -> Result<()> {
         sqlx::query("DELETE FROM schedules WHERE user_id = ? AND scope = ?")
             .bind(id)
@@ -442,6 +471,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Restore a saved week using the original account, scope and start date.
     pub async fn schedule(
         &self,
         id: i64,
@@ -460,6 +490,7 @@ impl Storage {
             .transpose()
     }
 
+    /// Persist the room, lesson type and bell data required for offline rendering.
     pub async fn save_references(&self, id: i64, refs: &ReferenceData) -> Result<()> {
         let data = self.seal(("references", id), refs)?;
         sqlx::query(
@@ -473,6 +504,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Restore the reference maps owned by this account.
     pub async fn references(&self, id: i64) -> Result<Option<ReferenceData>> {
         let data: Option<String> =
             sqlx::query_scalar("SELECT data FROM reference_cache WHERE user_id = ?")
@@ -483,6 +515,7 @@ impl Storage {
             .transpose()
     }
 
+    /// Replace the encrypted site session after cookie rotation.
     pub async fn save_session(&self, id: i64, session: &SessionRecord) -> Result<()> {
         let data = self.seal(("sessions", id), session)?;
         sqlx::query(
@@ -496,6 +529,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Check for a saved session without contacting the site or validating expiry.
     pub async fn has_session(&self, id: i64) -> Result<bool> {
         Ok(
             sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions WHERE user_id = ?)")
@@ -505,6 +539,7 @@ impl Storage {
         )
     }
 
+    /// Authenticate and deserialize the saved session, if present.
     pub async fn session(&self, id: i64) -> Result<Option<SessionRecord>> {
         let data: Option<String> =
             sqlx::query_scalar("SELECT data FROM sessions WHERE user_id = ?")
@@ -515,6 +550,7 @@ impl Storage {
             .transpose()
     }
 
+    /// Forget site access without removing account settings.
     pub async fn delete_session(&self, id: i64) -> Result<()> {
         sqlx::query("DELETE FROM sessions WHERE user_id = ?")
             .bind(id)
@@ -523,6 +559,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Update navigation for one Telegram message independently of other panels.
     pub async fn save_view(&self, id: i64, message: i32, view: &View) -> Result<()> {
         let data = self.seal(("views", id, message), view)?;
         sqlx::query(
@@ -537,6 +574,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Restore a panel only for its original account and message ID.
     pub async fn view(&self, id: i64, message: i32) -> Result<Option<View>> {
         let data: Option<String> =
             sqlx::query_scalar("SELECT data FROM views WHERE user_id = ? AND message_id = ?")

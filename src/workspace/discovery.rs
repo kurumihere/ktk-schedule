@@ -1,3 +1,5 @@
+//! Match supported KTK client operations to server function paths after a site update.
+
 use super::*;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -28,12 +30,14 @@ static_regex!(
     r#"(?is)<(?:script\b[^>]*?\bsrc|link\b[^>]*?\bhref)\s*=\s*["']([^"']+\.js(?:\?[^"']*)?)["']"#
 );
 
+/// Endpoint paths associated with each recognized operation.
 #[derive(Default)]
 pub struct Candidates {
     paths: HashMap<ServerFn, HashSet<String>>,
 }
 
 impl Candidates {
+    /// Match handler declarations to their uses within a single JavaScript bundle.
     pub fn add(&mut self, text: &str) {
         if !text.contains(".handler(") {
             return;
@@ -75,6 +79,7 @@ impl Candidates {
             .insert(format!("/_serverFn/{id}"));
     }
 
+    /// Return a path only when all matches agree on one endpoint.
     pub fn path(&self, function: ServerFn) -> Option<&str> {
         let paths = self.paths.get(&function)?;
         if paths.len() != 1 {
@@ -84,6 +89,7 @@ impl Candidates {
     }
 }
 
+/// Collect distinct same-origin scripts without embedded credentials.
 pub fn script_urls(html: &str, base: &Url) -> Vec<Url> {
     let mut seen = HashSet::new();
     SCRIPT
@@ -100,6 +106,7 @@ pub fn script_urls(html: &str, base: &Url) -> Vec<Url> {
 }
 
 impl Workspace {
+    /// Share discovery results across sessions and throttle unsuccessful scans.
     pub(super) async fn discover(&self, function: ServerFn) -> Option<String> {
         let mut shared = self.discovery.lock().await;
         // Bound repeated lookups even when a deployment cannot be recognized.

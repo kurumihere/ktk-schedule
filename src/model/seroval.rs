@@ -1,3 +1,5 @@
+//! Encode KTK request arguments and expand the supported subset of Seroval into JSON.
+
 use super::*;
 
 /// Limit the expanded node count because references duplicate earlier values.
@@ -125,6 +127,7 @@ impl Seroval {
     const OBJECT: i64 = 10;
     const NULL_CONSTRUCTOR: i64 = 11;
 
+    /// Count the expanded size of references as well as explicitly encoded nodes.
     fn charge(&mut self, nodes: usize) -> Result<()> {
         self.nodes = self.nodes.saturating_add(nodes);
         ensure!(
@@ -134,6 +137,7 @@ impl Seroval {
         Ok(())
     }
 
+    /// Resolve previously seen identifiers before decoding a new typed value.
     fn decode(&mut self, node: &Value) -> Result<Value> {
         self.charge(1)?;
         let start = self.nodes;

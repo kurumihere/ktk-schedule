@@ -1,3 +1,5 @@
+//! Authenticated encryption for sessions and per-account cache entries.
+
 use aes_gcm::{
     Aes256Gcm, KeyInit, Nonce,
     aead::{self, Aead, Generate, Payload},
@@ -16,6 +18,7 @@ const TAG: usize = 16;
 pub struct Cipher(Aes256Gcm);
 
 impl Cipher {
+    /// Derive the storage key from the same trimmed secret on every startup.
     pub fn new(secret: &str) -> Result<Self> {
         ensure!(secret.trim().len() >= 32, "credential secret is too short");
         Ok(Self(Aes256Gcm::new(&Sha256::digest(
@@ -23,6 +26,7 @@ impl Cipher {
         ))))
     }
 
+    /// Seal a value with a fresh nonce and authenticate its row context.
     pub fn encrypt_cache(&self, context: &str, value: &str) -> Result<String> {
         let nonce = Nonce::try_generate().map_err(|_| anyhow!("randomness unavailable"))?;
         self.seal(&nonce, context, value)
@@ -44,6 +48,7 @@ impl Cipher {
         Ok(format!("{CACHE}{}", STANDARD_NO_PAD.encode(data)))
     }
 
+    /// Authenticate the format, key and context before returning decoded text.
     pub fn decrypt_cache(&self, context: &str, value: &str) -> Result<String> {
         let encoded = value
             .strip_prefix(CACHE)

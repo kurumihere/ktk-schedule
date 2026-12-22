@@ -1,5 +1,8 @@
+//! Owner-only aggregate statistics and delivery reports.
+
 use super::*;
 
+/// Combine stored subscription totals with process and cache metrics.
 pub fn stats(
     users: i64,
     notify: i64,
@@ -16,6 +19,7 @@ pub fn stats(
     )
 }
 
+/// Summarize the broadcast without disclosing recipient identifiers.
 pub fn announce_done(sent: usize, failed: usize) -> String {
     format!("Доставлено: {sent}, ошибок: {failed}.")
 }

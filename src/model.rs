@@ -1,3 +1,5 @@
+//! Timetable records shared by the KTK client, offline cache and message renderer.
+
 use anyhow::{Result, ensure};
 use chrono::{DateTime, Datelike, Days, NaiveDate, TimeZone};
 use chrono_tz::Tz;
@@ -9,6 +11,7 @@ pub(crate) const PAIR_NUMBERS: std::ops::RangeInclusive<i64> = 1..=100;
 pub(crate) const GROUP_IDS: std::ops::RangeInclusive<i64> = 1..=100_000;
 pub(crate) const WEEKS_PER_PAGE: i32 = 5;
 
+/// Lessons and the bell preset assigned to one site date.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct ScheduleDay {
@@ -38,6 +41,7 @@ macro_rules! nullable_record {
 }
 
 nullable_record! {
+    /// One lesson in a teaching slot. Parallel subgroups can share a slot number.
     #[derive(PartialEq)]
     pub struct Subject {
         pub appraisal: i64,
@@ -53,6 +57,7 @@ nullable_record! {
     }
 }
 
+/// Lesson type and availability flags supplied with the week.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct ExtendedData {
@@ -67,6 +72,7 @@ pub struct ExtendedData {
 }
 
 nullable_record! {
+    /// Journal identity and the details loaded separately for this lesson.
     #[derive(PartialEq)]
     pub struct ExtraData {
         pub sheet: i64,
@@ -74,6 +80,7 @@ nullable_record! {
     }
 }
 
+/// Treat an explicit JSON null like a missing field on nullable site records.
 pub fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
 where
     D: Deserializer<'de>,
@@ -82,6 +89,7 @@ where
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
+/// Accept a positive numeric identifier or its decimal string representation.
 pub fn positive_id(v: &Value) -> Option<i64> {
     v.as_i64()
         .or_else(|| v.as_str()?.trim().parse().ok())
