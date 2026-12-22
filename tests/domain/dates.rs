@@ -1,4 +1,5 @@
 use super::*;
+use chrono::Datelike;
 
 #[test]
 fn dates_and_academic_weeks_match_the_existing_interface() {
@@ -30,7 +31,6 @@ fn dates_far_from_today_are_rejected_and_week_labels_never_panic() {
     assert!(!within_reach(shift(date(), -3651).unwrap(), date()));
     for extreme in [NaiveDate::MIN, NaiveDate::MAX] {
         assert!(render::week_label(extreme).starts_with("Неделя "));
-        assert!(render::short_week_label(extreme).starts_with("Неделя "));
     }
 }
 
@@ -38,11 +38,11 @@ fn dates_far_from_today_are_rejected_and_week_labels_never_panic() {
 fn weeks_know_their_academic_year_and_sessions_hide_their_cookies() {
     // The week of September 1st 2026 starts on August 31st but belongs to 2026/27.
     assert_eq!(
-        Week::new(NaiveDate::from_ymd_opt(2026, 9, 3).unwrap()).academic_year(),
+        academic_year_start(NaiveDate::from_ymd_opt(2026, 9, 3).unwrap()).year(),
         2026
     );
     assert_eq!(
-        Week::new(NaiveDate::from_ymd_opt(2026, 8, 28).unwrap()).academic_year(),
+        academic_year_start(NaiveDate::from_ymd_opt(2026, 8, 28).unwrap()).year(),
         2025
     );
     let record = SessionRecord {

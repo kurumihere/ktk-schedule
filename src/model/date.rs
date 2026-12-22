@@ -11,10 +11,6 @@ impl Week {
             start: week_start(date),
         }
     }
-
-    pub fn academic_year(self) -> i32 {
-        academic_year_start(self.start).year()
-    }
 }
 
 /// Academic week 1 contains September 1.

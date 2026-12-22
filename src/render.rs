@@ -118,15 +118,6 @@ pub fn week_label(date: NaiveDate) -> String {
     )
 }
 
-pub fn short_week_label(date: NaiveDate) -> String {
-    let (number, start, end) = academic_week(date);
-    format!(
-        "Неделя {number} ({start} - {end})",
-        start = start.format("%d.%m"),
-        end = end.format("%d.%m")
-    )
-}
-
 pub fn short_day(date: NaiveDate) -> String {
     format!(
         "{} {}",
