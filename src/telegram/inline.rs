@@ -112,7 +112,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     let Some(group) = request.group.or(account.group_id) else {
         return Ok(Inline::Nothing);
     };
-    if !app.allow(id, false).await {
+    if !app.allow(id, false) {
         return Ok(Inline::Nothing);
     }
     let mut view = View::own(&account, request.date.unwrap_or(today));

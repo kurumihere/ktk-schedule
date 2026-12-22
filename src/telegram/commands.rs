@@ -104,7 +104,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 app.send(id, crate::messages::LOGIN_CANCELLED).await?;
                 return Ok(());
             }
-            if !app.allow(id, true).await {
+            if !app.allow(id, true) {
                 app.send(id, crate::messages::TOO_MANY_LOGINS).await?;
                 return Ok(());
             }
@@ -132,7 +132,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                 app.send(id, crate::messages::PRIVATE_ONLY).await?;
                 return Ok(());
             }
-            if !app.allow(id, false).await {
+            if !app.allow(id, false) {
                 return Ok(());
             }
             let Some(a) = account(app, id).await? else {
@@ -199,7 +199,7 @@ async fn message_inner(app: &App, message: &Message) -> Result<()> {
                     app.send(id, crate::messages::GROUP_FORMAT).await?;
                     return Ok(());
                 };
-                if !app.allow(id, false).await {
+                if !app.allow(id, false) {
                     return Ok(());
                 }
                 let Some(a) = account(app, id).await? else {

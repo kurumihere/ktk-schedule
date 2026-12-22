@@ -19,7 +19,7 @@ pub async fn handle_callback(app: Arc<App>, query: CallbackQuery) -> Result<()> 
         return Ok(());
     }
     let _ = app.bot.answer_callback_query(query.id.clone()).await;
-    if !app.allow(id, false).await {
+    if !app.allow(id, false) {
         return Ok(());
     }
     let Some(data) = query.data.as_deref() else {

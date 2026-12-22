@@ -174,7 +174,7 @@ impl App {
         lock.lock_owned().await
     }
 
-    pub async fn allow(&self, id: i64, login: bool) -> bool {
+    pub fn allow(&self, id: i64, login: bool) -> bool {
         let now = Instant::now();
         let (window, max, block) = if login { (60, 5, 300) } else { (10, 8, 20) };
         let mut limits = self.limits.lock().unwrap_or_else(PoisonError::into_inner);
