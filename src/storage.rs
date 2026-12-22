@@ -77,8 +77,8 @@ impl Storage {
             .foreign_keys(true)
             .pragma("secure_delete", "ON")
             .journal_mode(SqliteJournalMode::Wal)
-            // WAL with NORMAL may lose recent commits after a power failure.
-            .synchronous(SqliteSynchronous::Normal)
+            // Acknowledge account and delivery changes only after syncing the WAL.
+            .synchronous(SqliteSynchronous::Full)
             .busy_timeout(Duration::from_secs(5));
         // A single connection avoids contention between SQLite writers.
         let pool = SqlitePoolOptions::new()
@@ -548,13 +548,16 @@ impl Storage {
             .transpose()
     }
 
+    /// Retain message navigation for 30 days and offline timetables for 90 days.
     pub async fn prune(&self) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM views WHERE updated_at < unixepoch() - 2592000")
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         sqlx::query("DELETE FROM schedules WHERE updated_at < unixepoch() - 7776000")
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(())
     }
 }
