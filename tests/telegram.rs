@@ -218,7 +218,7 @@ async fn offline_group_views_keep_their_headers_on_empty_weeks_and_sundays() {
             "06.09.2026\n\nПар нет, выходной.",
         ),
     ] {
-        view.select_date(day);
+        view.date = day;
         let loaded = app.load(&account, &view, false).await.unwrap();
         let (text, files) = app
             .render_schedule_content(&account, &view, &loaded)
@@ -837,7 +837,7 @@ async fn week_navigation_respects_the_date_limit_in_both_directions() {
         let date = shift(app.now().date_naive(), direction * MAX_DAYS_FROM_TODAY).unwrap();
         let mut view = View::own(&account, date);
         let outcome = app
-            .apply_schedule_callback(&account, &mut view, action, &mut false, 5)
+            .apply_schedule_callback(&account, &mut view, action)
             .await
             .unwrap();
         assert!(matches!(outcome, CallbackOutcome::Done));

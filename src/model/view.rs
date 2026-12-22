@@ -52,9 +52,6 @@ impl View {
     pub fn week(&self) -> NaiveDate {
         week_start(self.date)
     }
-    pub fn select_date(&mut self, date: NaiveDate) {
-        self.date = date;
-    }
     pub fn scope(&self, a: &crate::storage::Account) -> ScheduleScope {
         if let Some(group) = self.group {
             ScheduleScope::Group(group)

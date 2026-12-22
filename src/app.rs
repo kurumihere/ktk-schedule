@@ -284,6 +284,7 @@ pub async fn run(config: Config) -> Result<()> {
 
 pub enum CallbackOutcome {
     Show,
+    Refresh,
     Done,
     Unhandled,
 }

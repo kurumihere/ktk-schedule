@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) const PAIR_NUMBERS: std::ops::RangeInclusive<i64> = 1..=100;
 pub(crate) const GROUP_IDS: std::ops::RangeInclusive<i64> = 1..=100_000;
+pub(crate) const WEEKS_PER_PAGE: i32 = 5;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "PascalCase")]

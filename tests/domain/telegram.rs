@@ -19,9 +19,9 @@ fn keyboard_keeps_labels_order_and_callback_data() {
     assert_eq!(
         keyboard["inline_keyboard"][0],
         json!([
-            {"text":"⬅️ неделя","callback_data":"schedule:week:prev"},
+            {"text":"<- неделя","callback_data":"schedule:week:prev"},
             {"text":"Неделя 1 (с 31 августа по 05 сентября)","callback_data":"schedule:week:select"},
-            {"text":"неделя ➡️","callback_data":"schedule:week:next"}
+            {"text":"неделя ->","callback_data":"schedule:week:next"}
         ])
     );
     assert_eq!(
@@ -220,9 +220,9 @@ fn sunday_without_classes_is_a_day_off() {
     assert_eq!(
         keyboard["inline_keyboard"][1],
         json!([
-            {"text":"⬅️","callback_data":"schedule:prev"},
+            {"text":"<-","callback_data":"schedule:prev"},
             {"text":"Обновить","callback_data":"schedule:refresh"},
-            {"text":"➡️","callback_data":"schedule:next"}
+            {"text":"->","callback_data":"schedule:next"}
         ])
     );
 }

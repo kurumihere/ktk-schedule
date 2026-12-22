@@ -143,7 +143,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     let mut articles = Vec::with_capacity(dates.len());
     for date in dates {
         let mut day = view.clone();
-        day.select_date(date);
+        day.date = date;
         let text = app.render_shared(&refs, &day, &loaded)?;
         let article = InlineQueryResultArticle::new(
             format!(

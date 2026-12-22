@@ -243,7 +243,7 @@ fn personal_scope_uses_the_linked_subgroup_not_a_global_default() {
     v.subgroup = "left".into();
     assert_eq!(v.scope(&a), ScheduleScope::Group(269));
     v.group = Some(270);
-    v.select_date(shift(date(), 7).unwrap());
+    v.date = shift(date(), 7).unwrap();
     assert_eq!(v.scope(&a), ScheduleScope::Group(270));
 }
 

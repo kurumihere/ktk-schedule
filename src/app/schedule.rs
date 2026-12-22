@@ -196,8 +196,6 @@ impl App {
         account: &Account,
         view: &mut View,
         data: &str,
-        refresh: &mut bool,
-        week_page_step: i32,
     ) -> Result<CallbackOutcome> {
         let today = self.now().date_naive();
         let teacher = !account.teacher_hash.is_empty();
@@ -205,45 +203,38 @@ impl App {
             "schedule:week:select" => {
                 view.week_offset = 0;
                 view.screen = Screen::Weeks;
+                return Ok(CallbackOutcome::Show);
             }
             "schedule:week:page:-1" | "schedule:week:page:1" => {
                 let delta = if data.ends_with(":-1") {
-                    -week_page_step
+                    -WEEKS_PER_PAGE
                 } else {
-                    week_page_step
+                    WEEKS_PER_PAGE
                 };
                 view.week_offset = (view.week_offset + delta).clamp(-520, 520);
                 view.screen = Screen::Weeks;
+                return Ok(CallbackOutcome::Show);
             }
-            "schedule:back" => {
-                view.screen = Screen::Schedule;
-            }
+            "schedule:back" => {}
             "schedule:today" | "schedule:week:today" => {
                 view.week_offset = 0;
-                view.select_date(today);
-                view.screen = Screen::Schedule;
+                view.date = today;
             }
             "schedule:refresh" => {
-                *refresh = true;
                 view.screen = Screen::Schedule;
+                return Ok(CallbackOutcome::Refresh);
             }
-            "schedule:week:prev" | "schedule:week:next" => {
-                let delta = if data.ends_with(":prev") { -7 } else { 7 };
-                let date = shift(view.week(), delta)?;
+            "schedule:week:prev" | "schedule:week:next" | "schedule:prev" | "schedule:next" => {
+                let (base, step) = if data.starts_with("schedule:week:") {
+                    (view.week(), 7)
+                } else {
+                    (view.date, 1)
+                };
+                let date = shift(base, if data.ends_with(":prev") { -step } else { step })?;
                 if !within_reach(date, today) {
                     return Ok(CallbackOutcome::Done);
                 }
-                view.select_date(date);
-                view.screen = Screen::Schedule;
-            }
-            "schedule:prev" | "schedule:next" => {
-                let delta = if data.ends_with(":prev") { -1 } else { 1 };
-                let date = shift(view.date, delta)?;
-                if !within_reach(date, today) {
-                    return Ok(CallbackOutcome::Done);
-                }
-                view.select_date(date);
-                view.screen = Screen::Schedule;
+                view.date = date;
             }
             _ if let Some(choice) = data.strip_prefix("schedule:subgroup:") => {
                 if teacher || (view.group.is_none() && account.group_id.is_none()) {
@@ -262,7 +253,6 @@ impl App {
                         .set_subgroup(account.id, &view.subgroup, view.show_all)
                         .await?;
                 }
-                view.screen = Screen::Schedule;
             }
             _ if data.starts_with("schedule:week:open:") => {
                 let Some(millis) = data
@@ -278,12 +268,12 @@ impl App {
                 if !within_reach(date, today) {
                     return Ok(CallbackOutcome::Done);
                 }
-                view.select_date(date);
+                view.date = date;
                 view.week_offset = 0;
-                view.screen = Screen::Schedule;
             }
             _ => return Ok(CallbackOutcome::Unhandled),
         }
+        view.screen = Screen::Schedule;
         Ok(CallbackOutcome::Show)
     }
 

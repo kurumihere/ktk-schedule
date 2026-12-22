@@ -61,12 +61,9 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
         app.send(id, crate::messages::STALE_MESSAGE).await?;
         return Ok(());
     };
-    let mut refresh = false;
-    match app
-        .apply_schedule_callback(&a, &mut view, data, &mut refresh, 5)
-        .await?
-    {
-        CallbackOutcome::Show => (),
+    let outcome = app.apply_schedule_callback(&a, &mut view, data).await?;
+    match outcome {
+        CallbackOutcome::Show | CallbackOutcome::Refresh => (),
         CallbackOutcome::Done => return Ok(()),
         CallbackOutcome::Unhandled => match data {
             "schedule:group:select" => {
@@ -88,7 +85,7 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
                     app.send(id, crate::messages::STALE_MESSAGE).await?;
                     return Ok(());
                 };
-                view.select_date(date);
+                view.date = date;
                 view.screen = Screen::Schedule;
             }
             _ => return Ok(()),
@@ -104,7 +101,13 @@ async fn callback_inner(app: &App, id: i64, message: MessageId, data: &str) -> R
         )
         .await
     } else {
-        app.show(&a, &view, Some(message), refresh).await
+        app.show(
+            &a,
+            &view,
+            Some(message),
+            matches!(outcome, CallbackOutcome::Refresh),
+        )
+        .await
     }
 }
 
