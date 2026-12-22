@@ -124,40 +124,26 @@ pub fn subgroup_label(value: &str) -> &'static str {
     }
 }
 
-pub(crate) fn visible(subject: &Subject, view: &View, teacher: bool, is_personal: bool) -> bool {
-    teacher
-        || is_personal
+/// Personal and teacher timetables are already filtered by the site.
+pub(crate) fn visible(subject: &Subject, view: &View, unfiltered: bool) -> bool {
+    unfiltered
         || view.show_all
         || personal_subgroup(&subject.subgroup).is_none_or(|sub| sub == view.subgroup)
 }
 
-pub fn visible_subjects_scoped<'a>(
+/// Borrow lessons in site order, keeping common lessons for either subgroup.
+pub fn visible_subjects<'a>(
     day: &'a ScheduleDay,
     view: &View,
-    teacher: bool,
-    is_personal: bool,
+    unfiltered: bool,
 ) -> Vec<&'a Subject> {
     day.subjects
         .iter()
-        .filter(|s| visible(s, view, teacher, is_personal))
+        .filter(|s| visible(s, view, unfiltered))
         .collect()
 }
 
-pub fn visible_subjects<'a>(day: &'a ScheduleDay, view: &View, teacher: bool) -> Vec<&'a Subject> {
-    visible_subjects_scoped(day, view, teacher, false)
-}
-
-pub fn non_school_day_scoped(
-    day: &ScheduleDay,
-    view: &View,
-    teacher: bool,
-    is_personal: bool,
-) -> bool {
-    !day.subjects
-        .iter()
-        .any(|s| visible(s, view, teacher, is_personal))
-}
-
-pub fn non_school_day(day: &ScheduleDay, view: &View, teacher: bool) -> bool {
-    non_school_day_scoped(day, view, teacher, false)
+/// Return whether this view has no lessons, without allocating a list.
+pub fn non_school_day(day: &ScheduleDay, view: &View, unfiltered: bool) -> bool {
+    !day.subjects.iter().any(|s| visible(s, view, unfiltered))
 }

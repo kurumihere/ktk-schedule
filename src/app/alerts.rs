@@ -16,13 +16,12 @@ fn lessons(
         .map(render::timings)
         .unwrap_or_default();
     let mut result = BTreeMap::<i64, Vec<String>>::new();
-    for lesson in visible_subjects_scoped(
+    for lesson in visible_subjects(
         day,
         view,
-        teacher,
-        view.scope(account) == ScheduleScope::Student,
+        teacher || view.scope(account) == ScheduleScope::Student,
     ) {
-        if !(1..=100).contains(&lesson.pair) {
+        if !PAIR_NUMBERS.contains(&lesson.pair) {
             continue;
         }
         let mut parts = Vec::new();

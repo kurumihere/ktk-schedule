@@ -95,7 +95,7 @@ pub fn schedule_keyboard(
         };
         if week_start(date) != view.week()
             || !within_reach(date, today)
-            || non_school_day_scoped(day, view, teacher, is_personal)
+            || non_school_day(day, view, teacher || is_personal)
         {
             continue;
         }

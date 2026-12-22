@@ -132,7 +132,7 @@ async fn inline_inner(app: &App, id: i64, query: &str) -> Result<Inline> {
     let mut dates: Vec<NaiveDate> = loaded
         .days
         .iter()
-        .filter(|day| !non_school_day_scoped(day, &view, false, false))
+        .filter(|day| !non_school_day(day, &view, false))
         .filter_map(|day| day_date(&day.date, tz))
         .filter(|date| *date != view.date)
         .collect();

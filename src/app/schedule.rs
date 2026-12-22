@@ -125,7 +125,7 @@ impl App {
                 let mut cached = cached.lock().await;
                 let include = |day: &ScheduleDay, subject: &Subject| {
                     (inline || day_date(&day.date, self.config.timezone) == Some(view.date))
-                        && visible(subject, view, false, scope == ScheduleScope::Student)
+                        && visible(subject, view, scope == ScheduleScope::Student)
                 };
                 client
                     .lesson_extras(&mut cached, scope, &week, !inline, include)
@@ -378,8 +378,8 @@ impl App {
         let is_personal = view.scope(account) == ScheduleScope::Student;
         let mut file_count = 0;
         let text = match self.selected_day(loaded, view.date) {
-            Some(day) if !non_school_day_scoped(day, view, teacher, is_personal) => {
-                let subjects = visible_subjects_scoped(day, view, teacher, is_personal);
+            Some(day) if !non_school_day(day, view, teacher || is_personal) => {
+                let subjects = visible_subjects(day, view, teacher || is_personal);
                 let refs = self
                     .load_references(account.id, loaded.session.as_deref())
                     .await;
@@ -421,7 +421,7 @@ impl App {
             .ok_or_else(|| anyhow!("shared timetables need a group view"))?;
         let now = self.now();
         let text = match self.selected_day(loaded, view.date) {
-            Some(day) if !non_school_day_scoped(day, view, false, false) => {
+            Some(day) if !non_school_day(day, view, false) => {
                 render::shared_schedule(day, view, refs, now)
             }
             _ => loaded.no_pairs(view.date, now.date_naive()),

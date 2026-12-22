@@ -225,11 +225,11 @@ fn personal_scope_does_not_filter_out_personal_schedule_subjects() {
     }))
     .unwrap();
     let view = View::own(&account(), date());
-    let group_subjects = visible_subjects_scoped(&day, &view, false, false);
+    let group_subjects = visible_subjects(&day, &view, false);
     assert_eq!(group_subjects.len(), 1);
     assert_eq!(group_subjects[0].discipline, "English");
 
-    let personal_subjects = visible_subjects_scoped(&day, &view, false, true);
+    let personal_subjects = visible_subjects(&day, &view, true);
     assert_eq!(personal_subjects.len(), 2);
 }
 

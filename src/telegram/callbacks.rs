@@ -118,7 +118,7 @@ async fn download(app: &App, a: &Account, view: &View) -> Result<()> {
         return Ok(());
     };
     let is_personal = view.scope(a) == ScheduleScope::Student;
-    let subjects = visible_subjects_scoped(day, view, !a.teacher_hash.is_empty(), is_personal);
+    let subjects = visible_subjects(day, view, !a.teacher_hash.is_empty() || is_personal);
     let ids = lesson_file_ids(&subjects)?;
     if ids.is_empty() {
         app.send(a.id, crate::messages::NO_FILES).await?;

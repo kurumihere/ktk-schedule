@@ -141,8 +141,8 @@ fn render_day(
             String::new()
         }
     );
-    let mut subjects = visible_subjects_scoped(day, view, teacher, is_personal);
-    subjects.retain(|s| (1..=100).contains(&s.pair));
+    let mut subjects = visible_subjects(day, view, teacher || is_personal);
+    subjects.retain(|s| PAIR_NUMBERS.contains(&s.pair));
     subjects.sort_by_key(|s| s.pair);
     if subjects.is_empty() {
         out.push('\n');
