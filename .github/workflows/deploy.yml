@@ -14,7 +14,7 @@ jobs:
   check-ci:
     outputs:
       run-id: ${{ steps.ci.outputs.run-id }}
-    name: Check existing CI
+    name: Verify CI
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 35

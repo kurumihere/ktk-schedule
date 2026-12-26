@@ -16,7 +16,7 @@ env:
 
 jobs:
   lint:
-    name: Check deployment scripts and workflows
+    name: Deployment Checks
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -36,7 +36,7 @@ jobs:
           "$RUNNER_TEMP/actionlint"
 
   test:
-    name: Build and test
+    name: Tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -90,7 +90,7 @@ jobs:
           retention-days: 7
 
   release:
-    name: Release build
+    name: Release Build
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
