@@ -46,6 +46,7 @@ jobs:
           fi
 
   deploy:
+    name: Deploy
     needs: check-ci
     runs-on: ubuntu-24.04
     environment: production
