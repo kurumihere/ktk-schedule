@@ -104,22 +104,20 @@ pub(super) fn write_time(out: &mut String, time: Option<&(i64, i64)>) {
 /// Count parallel lessons once per slot and show progress when the day is current.
 pub(super) fn write_day_summary(
     out: &mut String,
-    subjects: &[&Subject],
+    count: usize,
+    timed_pairs: &[i64],
     times: &HashMap<i64, (i64, i64)>,
     now: Option<DateTime<Tz>>,
 ) {
-    let (Some(first), Some(last)) = (subjects.first(), subjects.last()) else {
-        return;
-    };
-    let mut pairs = subjects
-        .chunk_by(|a, b| a.pair == b.pair)
-        .map(|items| items[0].pair);
-    out.push_str(&crate::messages::pair_count(pairs.clone().count()));
-    let (Some(&(start, _)), Some(&(_, end))) = (times.get(&first.pair), times.get(&last.pair))
-    else {
+    out.push_str(&crate::messages::pair_count(count));
+    let (Some(&(start, _)), Some(&(_, end))) = (
+        timed_pairs.first().and_then(|n| times.get(n)),
+        timed_pairs.last().and_then(|n| times.get(n)),
+    ) else {
         out.push('\n');
         return;
     };
+    let mut pairs = timed_pairs.iter().copied();
     out.push_str(" | ");
     write_interval(out, start, end);
     out.push('\n');

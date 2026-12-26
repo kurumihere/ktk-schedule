@@ -53,7 +53,9 @@ fn lesson_label(name: &str) -> &str {
         }
         "семинар" => "С",
         "консультация" => "К",
-        "самостоятельная работа" => crate::messages::LESSON_INDEPENDENT,
+        "самостоятельная работа" | "самостоятельная учебная работа" => {
+            crate::messages::LESSON_INDEPENDENT
+        }
         _ => name,
     }
 }
@@ -168,12 +170,32 @@ fn render_day(
         }
     }
     let show_building = buildings.len() > 1;
-    let times = refs
+    let mut times = refs
         .presets
         .get(&day.call_preset)
         .map(timings)
         .unwrap_or_default();
-    write_day_summary(&mut out, &subjects, &times, today.then_some(now));
+    let independent = |s: &Subject| {
+        s.extended_data.billing_type == "IndependentWork"
+            || (s.extended_data.billing_type.is_empty()
+                && refs
+                    .types
+                    .get(&s.extended_data.pair_type)
+                    .is_some_and(|t| lesson_label(&t.name) == crate::messages::LESSON_INDEPENDENT))
+    };
+    // A parallel class can still use the bells for the same pair.
+    let mut timed_pairs = Vec::new();
+    let mut count = 0;
+    for items in subjects.chunk_by(|a, b| a.pair == b.pair) {
+        count += 1;
+        let pair = items[0].pair;
+        if items.iter().all(|s| independent(s)) {
+            times.remove(&pair);
+        } else {
+            timed_pairs.push(pair);
+        }
+    }
+    write_day_summary(&mut out, count, &timed_pairs, &times, today.then_some(now));
     out.push('\n');
     let mut previous = None;
     for items in subjects.chunk_by(|a, b| a.pair == b.pair) {
@@ -184,8 +206,8 @@ fn render_day(
             write_gap(&mut out, prev, pair, &times);
         }
         previous = Some(pair);
-        let slot = times.get(&pair);
         for s in items {
+            let slot = times.get(&pair).filter(|_| !independent(s));
             write!(out, "{pair} пара").unwrap();
             if let Some((start, end)) = slot {
                 write!(out, " [{} {}]", end - start, crate::messages::MINUTE).unwrap();

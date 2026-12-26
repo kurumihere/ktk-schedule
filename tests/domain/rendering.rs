@@ -473,3 +473,48 @@ fn remote_lessons_preserve_site_content() {
     assert!(ru.contains("Задание: Прочитать главу 2"));
     assert!(ru.contains("21 файл"));
 }
+
+#[test]
+fn independent_work_keeps_its_number_without_bell_times() {
+    let preset: Preset = serde_json::from_value(json!({
+        "Begin":"08:00", "CallSet":[{"Duration":60},{"Duration":60},{"Duration":60}]
+    }))
+    .unwrap();
+    let refs = ReferenceData {
+        presets: HashMap::from([(1, preset)]),
+        ..Default::default()
+    };
+    let mut day: ScheduleDay = serde_json::from_value(json!({
+        "Date":"2026-09-01","CallPreset":1,"Subjects":[
+            {"Pair":1,"Discipline":"A","ExtendedData":{"BillingType":"IndependentWork"}},
+            {"Pair":2,"Discipline":"B"},
+            {"Pair":3,"Discipline":"C","ExtendedData":{"BillingType":"IndependentWork"}}
+        ]
+    }))
+    .unwrap();
+    let at = |day: &ScheduleDay, hour| {
+        render::shared_schedule(
+            day,
+            &View::own(&account(), date()),
+            &refs,
+            TZ.with_ymd_and_hms(2026, 9, 1, hour, 30, 0).unwrap(),
+        )
+    };
+    let text = at(&day, 8);
+    assert!(text.contains("3 пары | 09:00 - 10:00"), "{text}");
+    assert!(text.contains("2-я пара начнётся через 30 мин"), "{text}");
+    assert!(text.contains("1 пара | A [ СР ]"));
+    assert!(text.contains("3 пара | C [ СР ]"));
+    assert!(!text.contains("08:00") && !text.contains("11:00"));
+    assert!(!at(&day, 9).contains("Следующая пара"));
+    day.subjects[1].pair = 1;
+    let parallel = at(&day, 8);
+    assert!(parallel.contains("1 пара [60 мин] | B"));
+    assert!(parallel.contains("1 пара | A [ СР ]"));
+    day.subjects.truncate(1);
+    let only = at(&day, 8);
+    assert!(
+        !only.contains(':') && !only.contains("Идёт") && !only.contains("закончились"),
+        "{only}"
+    );
+}
