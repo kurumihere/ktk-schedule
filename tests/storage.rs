@@ -464,3 +464,48 @@ async fn morning_times_are_individual_and_survive_restart() {
         [42]
     );
 }
+
+#[tokio::test]
+async fn migrate_initial_database_twice_without_losing_notification_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("migration.sqlite3");
+    let db = SqlitePool::connect_with(
+        SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true),
+    )
+    .await
+    .unwrap();
+    let migrations = sqlx::migrate!();
+    migrations.run_to(1, &db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO accounts (user_id, group_id, notify, notify_minute) VALUES (42, 269, 1, 485)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    db.close().await;
+
+    for _ in 0..2 {
+        let store = Storage::open(path.to_str().unwrap(), cipher())
+            .await
+            .unwrap();
+        store.check_database().await.unwrap();
+        store.close().await;
+        let db = raw(&path).await;
+        let settings: (i64, bool, i64) = sqlx::query_as(
+            "SELECT group_id, notify, notify_minute FROM accounts WHERE user_id = 42",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(settings, (269, true, 485));
+        let applied: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(applied, migrations.iter().count() as i64);
+        db.close().await;
+    }
+}

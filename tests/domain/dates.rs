@@ -52,3 +52,23 @@ fn notifications_catch_up_for_thirty_minutes() {
     assert!(notification_due(time(8, 0, 0), target));
     assert!(!notification_due(time(8, 0, 1), target));
 }
+
+#[test]
+fn week_start_and_lesson_date_follow_the_selected_timezone() {
+    for zone in [
+        TZ,
+        chrono_tz::Europe::Moscow,
+        chrono_tz::America::New_York,
+        chrono_tz::UTC,
+    ] {
+        let monday = zone.with_ymd_and_hms(2026, 8, 31, 6, 0, 0).unwrap();
+        assert_eq!(
+            week_millis(date(), zone).unwrap(),
+            monday.timestamp_millis()
+        );
+        assert_eq!(
+            day_date(&monday.to_rfc3339(), zone),
+            Some(monday.date_naive())
+        );
+    }
+}
