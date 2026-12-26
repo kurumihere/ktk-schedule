@@ -2,7 +2,7 @@
 name = "ktk-schedule"
 version = "1.0.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "BSD-3-Clause"
 
 [dependencies]

@@ -15,8 +15,11 @@ git archive "$commit" -- Cargo.toml Cargo.lock rust-toolchain.toml build.rs .env
   cd /src
   apt-get update -qq >&2
   apt-get install -y --no-install-recommends build-essential cmake ca-certificates >&2
+  toolchain=$(grep "^channel =" rust-toolchain.toml | cut -d\" -f2)
+  test -n "$toolchain"
+  rustup toolchain install "$toolchain" --profile minimal --no-self-update >&2
   chown -R "$1:$2" /src
-  HOME=/src RUSTUP_TOOLCHAIN=1.100.1 \
+  HOME=/src RUSTUP_TOOLCHAIN="$toolchain" \
     setpriv --reuid "$1" --regid "$2" --clear-groups cargo build --locked --release >&2
   cat target/release/ktk-schedule
 ' _ "$(id -u)" "$(id -g)" > "$stage/ktk-schedule"
