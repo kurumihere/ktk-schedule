@@ -182,6 +182,16 @@ async fn concurrent_loads_share_one_request_and_one_schedule_allocation() {
 }
 
 #[test]
+fn discovery_checks_more_than_twelve_scripts_but_limits_requests() {
+    let html = (0..70)
+        .map(|i| format!("<script src='/{i}.mjs'></script>"))
+        .collect::<String>();
+    let urls = script_urls(&html, &"https://college.test/".parse().unwrap());
+    assert_eq!(urls.len(), 64);
+    assert_eq!(urls[63].path(), "/63.mjs");
+}
+
+#[test]
 fn discovery_ignores_external_scripts() {
     let urls = script_urls(
         "<script src='/main.js'></script><script src='https://foreign.test/app.js'></script> './chunk.js' <link rel='modulepreload' href='/preload.js'><script src='/main.js'></script>",

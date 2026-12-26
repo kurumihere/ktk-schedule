@@ -162,8 +162,18 @@ async fn moved_server_functions_are_rediscovered_once_for_every_session() {
         .mount(&digital.server)
         .await;
     Mock::given(path("/static/assets/app.js"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"import{a}from"./shared.js";import(`./shared.js#copy`);import("//foreign.test/script.js")"#,
+        ))
+        .mount(&digital.server)
+        .await;
+    Mock::given(path("/static/assets/shared.js"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("import('./week.js')"))
+        .mount(&digital.server)
+        .await;
+    Mock::given(path("/static/assets/week.js"))
         .respond_with(ResponseTemplate::new(200).set_body_string(format!(
-            r#"s=W({{method:`GET`}}).middleware([i]).handler(U(`{}`)),queryKey:X.ownStudentWeek(e,t),queryFn:()=>s({{data:t}})"#,
+            r#"import "./app.js";s=W({{method:`GET`}}).middleware([i]).handler(U(`{}`)),queryKey:X.ownStudentWeek(e,t),queryFn:()=>s({{data:t}})"#,
             moved.strip_prefix("/_serverFn/").unwrap()
         )))
         .mount(&digital.server)
@@ -187,7 +197,15 @@ async fn moved_server_functions_are_rediscovered_once_for_every_session() {
         assert_eq!(days[0].subjects[0].discipline, "Moved");
     }
     assert_eq!(digital.requests_to("/").await.len(), 1);
-    assert_eq!(digital.requests_to("/static/assets/app.js").await.len(), 1);
+    for file in ["app.js", "shared.js", "week.js"] {
+        assert_eq!(
+            digital
+                .requests_to(&format!("/static/assets/{file}"))
+                .await
+                .len(),
+            1
+        );
+    }
     first
         .schedule(ScheduleScope::Student, week())
         .await

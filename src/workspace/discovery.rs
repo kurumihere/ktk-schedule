@@ -27,8 +27,15 @@ static_regex!(
 );
 static_regex!(
     SCRIPT,
-    r#"(?is)<(?:script\b[^>]*?\bsrc|link\b[^>]*?\bhref)\s*=\s*["']([^"']+\.js(?:\?[^"']*)?)["']"#
+    r#"(?is)<(?:script\b[^>]*?\bsrc|link\b[^>]*?\bhref)\s*=\s*["']([^"']+\.m?js(?:\?[^"']*)?)["']"#
 );
+
+static_regex!(
+    IMPORT,
+    r#"\b(?:from\s*|import\s*(?:\(\s*)?)["'`]((?:\.{1,2}/|/)[^"'`\s]+\.m?js(?:\?[^"'`\s]*)?)["'`]"#
+);
+
+const MAX_SCRIPTS: usize = 64;
 
 /// Endpoint paths associated with each recognized operation.
 #[derive(Default)]
@@ -92,17 +99,30 @@ impl Candidates {
 /// Collect distinct same-origin scripts without embedded credentials.
 pub fn script_urls(html: &str, base: &Url) -> Vec<Url> {
     let mut seen = HashSet::new();
-    SCRIPT
+    script_links(&SCRIPT, html, base, &mut seen).collect()
+}
+
+fn script_links<'a>(
+    pattern: &'a Regex,
+    html: &'a str,
+    base: &'a Url,
+    seen: &'a mut HashSet<Url>,
+) -> impl Iterator<Item = Url> + 'a {
+    let remaining = MAX_SCRIPTS - seen.len();
+    pattern
         .captures_iter(html)
-        .filter_map(|c| base.join(&c[1]).ok())
-        .filter(|u| {
+        .filter_map(move |c| base.join(&c[1]).ok())
+        .map(|mut url| {
+            url.set_fragment(None);
+            url
+        })
+        .filter(move |u| {
             u.origin() == base.origin()
                 && u.username().is_empty()
                 && u.password().is_none()
                 && seen.insert(u.clone())
         })
-        .take(12)
-        .collect()
+        .take(remaining)
 }
 
 impl Workspace {
@@ -131,12 +151,20 @@ impl Workspace {
         let root = self.base.join("/")?;
         let html = self.get_text(root.clone()).await?;
         let mut candidates = Candidates::default();
-        let mut scripts = stream::iter(script_urls(&html, &root))
-            .map(|url| self.get_text(url))
-            .buffer_unordered(4);
-        while let Some(result) = scripts.next().await {
-            if let Ok(text) = result {
-                candidates.add(&text);
+        let mut pending = script_urls(&html, &root);
+        let mut seen = pending.iter().cloned().collect();
+        while !pending.is_empty() {
+            let mut scripts = stream::iter(std::mem::take(&mut pending))
+                .map(|url| async move {
+                    let text = self.get_text(url.clone()).await;
+                    (url, text)
+                })
+                .buffer_unordered(4);
+            while let Some((url, result)) = scripts.next().await {
+                if let Ok(text) = result {
+                    candidates.add(&text);
+                    pending.extend(script_links(&IMPORT, &text, &url, &mut seen));
+                }
             }
         }
         Ok(candidates)
