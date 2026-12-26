@@ -63,6 +63,7 @@ jobs:
       - name: Record start time
         run: echo "DEPLOY_START=$(date +%s)" >> "$GITHUB_ENV"
       - name: Download verified CI release
+        id: download
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
@@ -88,6 +89,7 @@ jobs:
           } > "$RUNNER_TEMP/deploy-ssh/config"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy-ssh/known_hosts"
       - name: Install bot
+        id: install
         run: ssh -F "$RUNNER_TEMP/deploy-ssh/config" production "$GITHUB_SHA" < "$RUNNER_TEMP/ktk-schedule"
 
       - name: Deployment summary
@@ -97,17 +99,26 @@ jobs:
           TARGET: ktk-schedule
           ENVIRONMENT: production
           RESULT: ${{ job.status }}
+          DOWNLOAD: ${{ steps.download.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
           CI_RUN: ${{ needs.check-ci.outputs.run-id }}
         run: |
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          run="$url/actions/runs/$GITHUB_RUN_ID"
+          source=${DOWNLOAD:-skipped}
           {
-            echo "### $TARGET deployment: $RESULT"
-            echo "[$GITHUB_SHA]($url/commit/$GITHUB_SHA) · [CI]($url/actions/runs/$CI_RUN)"
-            echo "Elapsed: $(( $(date +%s) - DEPLOY_START )) seconds"
-            if [[ $RESULT == success ]]; then
-              echo "Release checks passed."
-            else
-              echo "Inspect the installation log for the failure and rollback status."
+            echo "## Deploy Summary · $TARGET"
+            echo "| Environment | Result | Artifact | Install and health checks | Time |"
+            echo "|---|---|---|---|---:|"
+            echo "| $ENVIRONMENT | $RESULT | $source | ${INSTALL:-skipped} | $(( $(date +%s) - DEPLOY_START ))s |"
+            echo ""
+            echo "[${GITHUB_SHA:0:7}]($url/commit/$GITHUB_SHA) · [CI and tests]($url/actions/runs/$CI_RUN) · [Deployment logs]($run)"
+            if [[ $INSTALL == failure ]]; then
+              echo ""
+              echo "Installation failed. Check the SSH log for the last completed step and rollback status."
+            elif [[ $INSTALL != success ]]; then
+              echo ""
+              echo "Installation did not run. Check the artifact and SSH configuration steps."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           # Deployment history may be empty on a new environment.
