@@ -56,9 +56,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build deployment binary
-        run: |
-          bash deploy/build-release.sh > "$RUNNER_TEMP/release.tar"
-          tar -xOf "$RUNNER_TEMP/release.tar" ktk-schedule > "$RUNNER_TEMP/ktk-schedule"
+        run: bash deploy/build-release.sh --binary > "$RUNNER_TEMP/ktk-schedule"
       - name: Configure deployment SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
