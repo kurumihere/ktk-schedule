@@ -23,7 +23,16 @@ trap 'rm -rf -- "$stage" "$work"' EXIT
 as_bot() { runuser -u ktk-schedule -- "$@"; }
 
 install -m 0755 "$artifact" "$stage/ktk-schedule"
-as_bot "$stage/ktk-schedule" --version
+version=$(as_bot "$stage/ktk-schedule" --version)
+printf '%s\n' "$version"
+if [[ -n ${SSH_ORIGINAL_COMMAND:-} ]]; then
+  [[ $SSH_ORIGINAL_COMMAND =~ ^[0-9a-f]{40}$ ]] || exit 64
+  revision=${SSH_ORIGINAL_COMMAND:0:7}
+  [[ $version == "ktk-schedule "*" ($revision)" ]] || {
+    echo "Binary revision does not match the requested release" >&2
+    exit 1
+  }
+fi
 
 if [[ -f $db ]]; then
   as_bot sqlite3 "$db" ".backup '$work/bot.sqlite3'"
@@ -44,7 +53,7 @@ fi
 backup=
 rollback() {
   local result=$?
-  trap - EXIT
+  trap - EXIT INT TERM
   if (( result != 0 )); then
     printf 'Deployment failed for %s. Rolling back.\n' "$unit" >&2
     if systemctl stop "$unit"; then
@@ -67,6 +76,7 @@ rollback() {
 }
 
 trap rollback EXIT
+trap 'exit 1' INT TERM
 systemctl stop "$unit"
 if [[ -f $db ]]; then
   snapshot=$(as_bot mktemp "$backups/pre-deploy.XXXXXXXX.sqlite3")
@@ -77,11 +87,18 @@ if [[ -f $db ]]; then
   fi
   backup=$snapshot
 fi
-cp -p -- "$bin" "$stage/previous"
+cp -p -- "$bin" "$stage/saved"
+mv -T "$stage/saved" "$stage/previous"
 mv -Tf "$stage/ktk-schedule" "$bin"
 systemctl start "$unit"
-sleep 15
-systemctl is-active --quiet "$unit"
+# Type=notify waits for READY=1. Verify the same process stays ready.
+pid=$(systemctl show "$unit" -p MainPID --value)
+[[ $pid =~ ^[1-9][0-9]*$ && /proc/$pid/exe -ef $bin ]]
+for attempt in {1..15}; do
+  sleep 1
+  systemctl is-active --quiet "$unit"
+  [[ $(systemctl show "$unit" -p MainPID --value) == "$pid" ]]
+done
 [[ $(systemctl show "$unit" -p NRestarts --value) == 0 ]]
 if [[ -n $backup ]]; then
   as_bot bash -euo pipefail -c '
