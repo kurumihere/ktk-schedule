@@ -73,5 +73,6 @@ async fn main() -> Result<()> {
         println!("Configuration and SQLite are ready.");
         return Ok(());
     }
+    tracing::info!(version = %ktk_schedule::version(), "Starting schedule bot");
     ktk_schedule::app::run(config).await
 }
