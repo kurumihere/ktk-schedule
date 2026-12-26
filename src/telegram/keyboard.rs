@@ -38,12 +38,12 @@ pub fn schedule_keyboard(
     let can_move = |delta| shift(view.date, delta).is_ok_and(|date| within_reach(date, today));
     let mut rows = vec![
         vec![
-            button("<- неделя", "schedule:week:prev"),
+            button("⬅️ неделя", "schedule:week:prev"),
             button(render::week_label(view.week()), "schedule:week:select"),
-            button("неделя ->", "schedule:week:next"),
+            button("неделя ➡️", "schedule:week:next"),
         ],
         vec![
-            button(if can_move(-1) { "<-" } else { "·" }, "schedule:prev"),
+            button(if can_move(-1) { "⬅️" } else { "·" }, "schedule:prev"),
             button(
                 if selected_today {
                     crate::messages::REFRESH
@@ -56,7 +56,7 @@ pub fn schedule_keyboard(
                     "schedule:today"
                 },
             ),
-            button(if can_move(1) { "->" } else { "·" }, "schedule:next"),
+            button(if can_move(1) { "➡️" } else { "·" }, "schedule:next"),
         ],
     ];
     if view.group.is_some() {
@@ -114,9 +114,9 @@ pub fn schedule_keyboard(
 pub fn week_keyboard(view: &View, tz: Tz) -> Result<Keyboard> {
     let center = shift(view.week(), i64::from(view.week_offset) * 7)?;
     let mut rows = vec![vec![
-        button("<-", "schedule:week:page:-1"),
+        button("⬅️", "schedule:week:page:-1"),
         button(crate::messages::BACK, "schedule:back"),
-        button("->", "schedule:week:page:1"),
+        button("➡️", "schedule:week:page:1"),
     ]];
     let radius = i64::from(WEEKS_PER_PAGE / 2);
     for delta in -radius..=radius {

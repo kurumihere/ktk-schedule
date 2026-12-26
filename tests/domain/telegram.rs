@@ -1,6 +1,20 @@
 use super::*;
 
 #[test]
+fn week_picker_keeps_page_directions() {
+    let keyboard = bot::week_keyboard(&View::own(&account(), date()), TZ).unwrap();
+    let row = &serde_json::to_value(keyboard).unwrap()["inline_keyboard"][0];
+    assert_eq!(
+        row[0],
+        json!({"text":"⬅️","callback_data":"schedule:week:page:-1"})
+    );
+    assert_eq!(
+        row[2],
+        json!({"text":"➡️","callback_data":"schedule:week:page:1"})
+    );
+}
+
+#[test]
 fn keyboard_keeps_labels_order_and_callback_data() {
     let days: Vec<ScheduleDay> = serde_json::from_value(json!([
         {"Date":"2026-09-01","Subjects":[{"Discipline":"Math","Pair":1}]},
@@ -19,9 +33,9 @@ fn keyboard_keeps_labels_order_and_callback_data() {
     assert_eq!(
         keyboard["inline_keyboard"][0],
         json!([
-            {"text":"<- неделя","callback_data":"schedule:week:prev"},
+            {"text":"⬅️ неделя","callback_data":"schedule:week:prev"},
             {"text":"Неделя 1 (с 31 августа по 05 сентября)","callback_data":"schedule:week:select"},
-            {"text":"неделя ->","callback_data":"schedule:week:next"}
+            {"text":"неделя ➡️","callback_data":"schedule:week:next"}
         ])
     );
     assert_eq!(
@@ -220,9 +234,9 @@ fn sunday_without_classes_is_a_day_off() {
     assert_eq!(
         keyboard["inline_keyboard"][1],
         json!([
-            {"text":"<-","callback_data":"schedule:prev"},
+            {"text":"⬅️","callback_data":"schedule:prev"},
             {"text":"Обновить","callback_data":"schedule:refresh"},
-            {"text":"->","callback_data":"schedule:next"}
+            {"text":"➡️","callback_data":"schedule:next"}
         ])
     );
 }
