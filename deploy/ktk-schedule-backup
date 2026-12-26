@@ -25,5 +25,6 @@ sqlite3 -bail -cmd ".timeout 5000" "$db" ".backup '$tmp'"
     exit 1
 }
 mv -f "$tmp" "$target"
-ls -1t "$dir"/daily-*.sqlite3 | tail -n +15 | xargs -r rm -f --
+find "$dir" -maxdepth 1 -type f -name 'daily-????????.sqlite3' -printf '%T@ %p\0' |
+    sort -zrn | tail -z -n +15 | cut -z -d ' ' -f 2- | xargs -0r rm -f --
 echo "saved $target"
