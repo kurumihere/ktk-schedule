@@ -94,13 +94,15 @@ systemctl start "$unit"
 # Type=notify waits for READY=1. Verify the same process stays ready.
 pid=$(systemctl show "$unit" -p MainPID --value)
 [[ $pid =~ ^[1-9][0-9]*$ && /proc/$pid/exe -ef $bin ]]
-for attempt in {1..15}; do
+for _ in {1..15}; do
   sleep 1
   systemctl is-active --quiet "$unit"
   [[ $(systemctl show "$unit" -p MainPID --value) == "$pid" ]]
 done
 [[ $(systemctl show "$unit" -p NRestarts --value) == 0 ]]
 if [[ -n $backup ]]; then
+  # The child shell expands its own positional arguments.
+  # shellcheck disable=SC2016
   as_bot bash -euo pipefail -c '
     cd "$1"
     find . -maxdepth 1 -type f -name "pre-deploy.????????.sqlite3" -printf "%T@ %p\0" |
