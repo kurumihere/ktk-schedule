@@ -81,7 +81,7 @@ systemctl stop "$unit"
 if [[ -f $db ]]; then
   snapshot=$(as_bot mktemp "$backups/pre-deploy.XXXXXXXX.sqlite3")
   if ! as_bot sqlite3 -bail "$db" ".backup '$snapshot'" ||
-     [[ $(as_bot sqlite3 -bail -readonly "$snapshot" 'PRAGMA integrity_check; PRAGMA foreign_key_check;') != ok ]]; then
+     [[ $(as_bot sqlite3 -bail -readonly "file:$snapshot?immutable=1" 'PRAGMA integrity_check; PRAGMA foreign_key_check;') != ok ]]; then
     rm -f -- "$snapshot"
     exit 1
   fi
