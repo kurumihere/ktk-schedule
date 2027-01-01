@@ -2,12 +2,8 @@ name: CI
 
 on:
   push:
-    paths-ignore:
-      - '**/*.md'
-      - 'LICENSE'
-      - '.editorconfig'
-      - '.gitignore'
-      - '.gitattributes'
+    branches-ignore:
+      - 'dependabot/**'
   pull_request:
     paths-ignore:
       - '**/*.md'
