@@ -262,9 +262,6 @@ pub async fn run(config: Config) -> Result<()> {
     let shutdown = dispatcher.shutdown_token();
     // Stop accepting work before cancelling unfinished requests.
     let stop = CancellationToken::new();
-    let background = tokio::spawn(app.clone().background(stop.clone()));
-    let alerts = tokio::spawn(app.clone().watch_changes(stop.clone()));
-    let watchdog = tokio::spawn(crate::systemd::watchdog(stop.clone()));
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     // Teloxide retries polling failures with backoff.
     let listener = teloxide::update_listeners::polling_default(bot).await;
@@ -273,8 +270,25 @@ pub async fn run(config: Config) -> Result<()> {
     });
     let dispatch = dispatcher.dispatch_with_listener(listener, listener_errors);
     tokio::pin!(dispatch);
-    tracing::info!(%username, "bot started");
+    // The installer holds an exclusive lock while it can still restore the snapshot.
+    let executable = std::fs::File::open("/proc/self/exe")?;
     crate::systemd::notify("READY=1");
+    loop {
+        match executable.try_lock_shared() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) => tokio::select! {
+                _ = terminate.recv() => return Ok(()),
+                _ = tokio::signal::ctrl_c() => return Ok(()),
+                _ = tokio::time::sleep(Duration::from_millis(100)) => {},
+            },
+            Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
+    }
+    drop(executable);
+    let background = tokio::spawn(app.clone().background(stop.clone()));
+    let alerts = tokio::spawn(app.clone().watch_changes(stop.clone()));
+    let watchdog = tokio::spawn(crate::systemd::watchdog(stop.clone()));
+    tracing::info!(%username, "bot started");
     let dispatch_ended = tokio::select! {
         _ = &mut dispatch => true,
         _ = tokio::signal::ctrl_c() => false,

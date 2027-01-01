@@ -89,6 +89,9 @@ if [[ -f $db ]]; then
 fi
 cp -p -- "$bin" "$stage/saved"
 mv -T "$stage/saved" "$stage/previous"
+# Hold the new executable locked until the rollback window closes.
+exec 8<"$stage/ktk-schedule"
+flock -x 8
 mv -Tf "$stage/ktk-schedule" "$bin"
 systemctl start "$unit"
 # Type=notify waits for READY=1. Verify the same process stays ready.
@@ -100,6 +103,9 @@ for _ in {1..15}; do
   [[ $(systemctl show "$unit" -p MainPID --value) == "$pid" ]]
 done
 [[ $(systemctl show "$unit" -p NRestarts --value) == 0 ]]
+trap - EXIT INT TERM
+exec 8<&-
+rm -rf -- "$stage" "$work"
 if [[ -n $backup ]]; then
   # The child shell expands its own positional arguments.
   # shellcheck disable=SC2016

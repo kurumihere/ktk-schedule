@@ -33,7 +33,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check shell scripts
-        run: shellcheck deploy/*.sh deploy/ktk-schedule-backup
+        run: shellcheck ci/test-install.sh deploy/*.sh deploy/ktk-schedule-backup
+      - name: Test release installation and rollback
+        run: bash ci/test-install.sh
       - name: Check workflows
         working-directory: ${{ runner.temp }}
         run: |
